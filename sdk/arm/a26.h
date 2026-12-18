@@ -1,0 +1,318 @@
+/**
+ * @file a26.h
+ * @brief VCS Studio runtime: the API a game uses on the ARM side of a CDFJ
+ *        cartridge.
+ *
+ * A game is a set of callbacks. The runtime owns main(), talks to the 6507
+ * kernel through the a26_comm block (sdk/shared/a26_comm.h) and turns the
+ * draw calls of each frame into datastreams for the kernel.
+ *
+ * @code
+ * #include "a26.h"
+ * static int x = 76;
+ * void on_init(void)   { set_background(0x80); }
+ * void on_vblank(void) {
+ *     if (joy_left(0)) x--;
+ *     if (joy_right(0)) x++;
+ *     sprite_draw(SPR_SHIP, x, 160, 0);
+ * }
+ * @endcode
+ *
+ * Timing: on_vblank() runs inside the 6507 VBLANK and on_overscan() inside
+ * OVERSCAN. The 6507 is stalled while the ARM runs, so the time they take is
+ * real screen time. Stella does not enforce it, a Harmony does: use
+ * `a26 check` and `a26 profile` to stay within budget (docs/manual.md).
+ *
+ * Coordinates: x 0..159 (pixels 0..7 are hidden by the HMOVE bar),
+ * y 0..A26_ROWS-1 in scanlines from the top of the kernel.
+ *
+ * (c) 2026 JCV Games
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef A26_H
+#define A26_H
+
+#include <stdint.h>
+#include "a26_comm.h"
+#include "a26_config.h"
+
+/* ------------------------------------------------------------------------ */
+/** @name Game callbacks (define the ones you need; the rest are empty)     */
+/** @{ */
+void on_init(void);       /**< once at power-up, after the runtime init */
+void on_vblank(void);     /**< every frame: logic and drawing */
+void on_overscan(void);   /**< every frame: light work (no drawing) */
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Frame and state machine                                          */
+/** @{ */
+/** Frames since power-up. */
+extern uint32_t a26_frame;
+/** Switches to state s; state_frames() restarts at 0. */
+void state_go(int s);
+/** Current state (0 after power-up). */
+int state_now(void);
+/** Frames spent in the current state. */
+uint32_t state_frames(void);
+/** Common states for the splash -> menu -> game -> game over flow. */
+enum { STATE_SPLASH, STATE_MENU, STATE_GAME, STATE_GAME_OVER, STATE_USER };
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Input (p = 0 left port, 1 right port)                             */
+/** @{ */
+int joy_left(int p);
+int joy_right(int p);
+int joy_up(int p);
+int joy_down(int p);
+/** Fire button held. */
+int fire(int p);
+/** Fire button went down this frame. */
+int fire_pressed(int p);
+/** RESET switch went down this frame. */
+int switch_reset(void);
+/** SELECT switch went down this frame. */
+int switch_select(void);
+/** 1 when the TV TYPE switch is on B/W. */
+int switch_bw(void);
+/** Difficulty switch of player p: 1 = A (pro), 0 = B. */
+int difficulty(int p);
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Colors and playfield                                              */
+/** @{ */
+/** NTSC color: hue 0..15, luminance 0..7. */
+#define COLOR(hue, lum) ((uint8_t)(((hue) << 4) | ((lum) << 1)))
+void set_background(uint8_t color);
+void set_pf_color(uint8_t color);
+/** CTRLPF bits for pf_mode(). */
+enum { PF_REPEAT = 0, PF_REFLECT = 1, PF_SCORE = 2, PF_PRIORITY = 4 };
+/** Playfield mode: PF_REPEAT/PF_REFLECT, optionally | PF_SCORE | PF_PRIORITY.
+ *  ball_size 0..3 (1, 2, 4, 8 pixels). */
+void pf_mode(int mode, int ball_size);
+/** PF0 for the whole frame (4 columns on each screen edge, bits 4..7). */
+void pf0_set(uint8_t bits);
+/** Playfield grid: 16 columns (left half; the right half repeats or
+ *  mirrors it) by A26_ROWS lines. */
+void pf_clear(void);
+void pf_set(int col, int row);
+void pf_reset(int col, int row);
+int  pf_get(int col, int row);
+/** Fills rows [row, row + n) with a 16-bit column mask (bit 15 = column 0). */
+void pf_rows(int row, int n, uint16_t mask);
+/** Loads a map of 16-bit rows, each repeated row_height lines from row y. */
+void pf_load(const uint16_t *map, int rows, int row_height, int y);
+/** Scrolls the whole playfield vertically by dy lines (positive = down);
+ *  uncovered lines are cleared. */
+void pf_scroll(int dy);
+/** Asymmetric playfield (`playfield = "asymmetric"`): 40 columns, bits[0]
+ *  bit 7 = column 0. Rows are scanlines, stored in pairs. pf_set/pf_get take
+ *  columns 0..39; 16-column calls draw the pattern on both halves. */
+void pf_rows40(int row, int n, const uint8_t bits[5]);
+/** Loads a 40-column map, 5 bytes per row (wide playfield assets). */
+void pf_load40(const uint8_t *map, int rows, int row_height, int y);
+/** Per-line colors (`line_colors = true`). Without the option they set the
+ *  whole-screen colors. Header lines between bands keep the last color. */
+void line_bg(int row, uint8_t color);
+void line_pf_color(int row, uint8_t color);
+void line_colors_fill(int row, int n, uint8_t bg, uint8_t pf);
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Sprites
+ *  Up to A26_MAX_SPRITES per frame. The runtime packs them into bands of
+ *  two hardware players; sprites that do not fit are shown on alternate
+ *  frames (flicker) instead of being lost. Sprites closer than 3 lines
+ *  vertically share a band.                                               */
+/** @{ */
+/** Sprite graphics, generated by `a26 assets` from Studio sprites. */
+typedef struct {
+    uint8_t height;            /**< lines per frame */
+    uint8_t frames;            /**< animation frames */
+    uint8_t nusiz;             /**< default NUSIZ (copies/stretch) */
+    uint8_t width;             /**< width in pixels, for collisions */
+    const uint8_t *gfx;        /**< frames * height bytes, top line first */
+    const uint8_t *colors;     /**< height bytes (or frames * height) */
+    uint8_t color_frames;      /**< 1 or frames */
+} a26_gfx;
+
+/** Sprite table generated by the asset compiler (assets.h). */
+extern const a26_gfx *const a26_sprites[];
+
+/** Paddle position (`controllers = "paddles"`): 0..A26_ROWS-1, the row
+ *  where the capacitor finished charging in the last frame. */
+int paddle(int n);
+/** Paddle button (left port: paddle 0 SWCHA bit 7, paddle 1 bit 6). */
+int paddle_fire(int n);
+/** Keyboard controller (`controllers = "keypad"`): key 0..11 in the order
+ *  1 2 3 4 5 6 7 8 9 * 0 #. */
+int keypad(int key);
+int keypad_pressed(int key);
+/** First key held, or -1. */
+int keypad_get(void);
+
+/** Draws sprite id at (x, y). Returns a handle valid for this frame,
+ *  or -1 when the per-frame sprite list is full. */
+int sprite_draw(int id, int x, int y, int frame);
+/** Same with an explicit graphic. */
+int sprite_draw_gfx(const a26_gfx *g, int x, int y, int frame);
+/** Mirrors the sprite horizontally. */
+void sprite_flip(int handle, int on);
+/** Overrides NUSIZ (copies, stretch, missile size). */
+void sprite_nusiz(int handle, uint8_t nusiz);
+/** Uses one color for every line. */
+void sprite_color(int handle, uint8_t color);
+/** Missile m (0, 1) or ball (2) on rows [y, y + h) at x. Up to 8 draws per
+ *  frame. Draws of one object at different x need a band boundary between
+ *  them: the object is moved in a band header (one object per band, like
+ *  Space Hive's BAND3 segment), so keep about 5 lines between such draws;
+ *  draws that cannot be placed take turns (flicker). */
+void missile_draw(int m, int x, int y, int h);
+/** Color of missile m (0, 1) and of player m on lines without a sprite.
+ *  The ball uses the playfield color. */
+void missile_color(int m, uint8_t color);
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Text and score (3x5 font drawn in the playfield, 4 columns/char)  */
+/** @{ */
+/** Prints up to 4 characters (0-9, A-Z, space, - : ! .) at playfield
+ *  column col, row y; each font row is `scale` lines tall. */
+void text_print(int col, int y, const char *s, int scale);
+/** Prints value as `digits` digits (1..4) with leading zeros. */
+void score_print(int col, int y, uint32_t value, int digits, int scale);
+/** 48-pixel text line (Space Hive TEXT segment): up to 6 characters across
+ *  the middle of the screen, using both players with three copies each.
+ *  5 * scale lines tall; costs 4 more lines (header and trailer) and takes
+ *  the band: sprites on those lines are not shown. Two per frame. */
+int text48_draw(int y, const char *s, uint8_t color, int scale);
+/** 48-pixel image with a color per line (LOGO segment), from a logo asset. */
+typedef struct {
+    uint8_t height;            /**< lines */
+    const uint8_t *gfx;        /**< 6 bytes per line, left to right */
+    const uint8_t *colors;     /**< one color per line */
+} a26_logo;
+/** Logo table generated by the asset compiler (assets.h). */
+extern const a26_logo *const a26_logos[];
+/** Draws a logo at row y, centered. Text and logos share 336 bytes per
+ *  frame (a text line takes 6 bytes per scanline, a logo 7). */
+int logo_draw(const a26_logo *logo, int y);
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Sound (TIA). Channel 0 plays music, channel 1 sound effects; music
+ *  uses channel 1 for its bass line while no effect is playing.          */
+/** @{ */
+/** One frame of a sound effect. A frame with c == 0xFF ends it. */
+typedef struct { uint8_t c, f, v; } a26_sfx_frame;
+/** Song: two sequences of (note, frames) pairs; note 0 = rest,
+ *  0xFF = loop to start, 0xFE = end. Notes index a26_notes. */
+typedef struct {
+    const uint8_t *melody;
+    const uint8_t *bass;
+    uint8_t volume;            /**< 0..15 */
+    const uint8_t *envelope;   /**< per-frame volume scale 0..15, 0xFF end */
+} a26_song;
+/** Tuning table: note -> (AUDC, AUDF). Generated by `a26 assets`. */
+extern const uint8_t a26_notes[][2];
+extern const a26_sfx_frame *const a26_sfx[];
+extern const a26_song *const a26_songs[];
+
+void sfx_play(int id);
+void sfx_play_data(const a26_sfx_frame *s);
+int  sfx_busy(void);
+void music_play(int song);
+void music_play_data(const a26_song *s);
+void music_stop(void);
+/** Direct register access for custom sound code (applied next VBLANK). */
+void audio_set(int ch, uint8_t c, uint8_t f, uint8_t v);
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name AtariVox speech (SpeakJet). One byte reaches the SpeakJet per
+ *  frame, which is well above its speaking rate.                         */
+/** @{ */
+/** Phrase table generated from Studio phonemes; each ends with 0xFF. */
+extern const uint8_t *const a26_phrases[];
+/** 1 when the SpeakJet READY line has been seen high. */
+int  avox_present(void);
+/** Queues phrase id. */
+void avox_say(int id);
+/** Queues raw SpeakJet codes, terminated by 0xFF. */
+void avox_phonemes(const uint8_t *codes);
+/** 1 while queued bytes are still being sent. */
+int  avox_busy(void);
+/** Drops the queue and resets the SpeakJet. */
+void avox_stop(void);
+/** SpeakJet controls, applied to the following phonemes. */
+void avox_volume(int v);   /**< 0..127 */
+void avox_speed(int v);    /**< 0..127 */
+void avox_pitch(int v);    /**< 0..255 */
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Digital speech (CDFJ sample mode). Phrases with a "wav" in their
+ *  asset carry a 4-bit sample; speak() uses the AtariVox when one is
+ *  present and the sample otherwise. While a sample plays, channel 0 is
+ *  taken from the music.                                                  */
+/** @{ */
+/** 4-bit sample, two per byte, high nibble first. */
+typedef struct { const uint8_t *data; uint32_t len; uint32_t freq; } a26_sample;
+/** Sample of each phrase (NULL when the phrase has no "wav"). */
+extern const a26_sample *const a26_phrase_samples[];
+/** Plays phrase id: AtariVox if present, else its sample, else nothing. */
+void speak(int id);
+/** Plays a sample now, replacing the one playing. */
+void voice_play(const a26_sample *s);
+int  voice_busy(void);
+void voice_stop(void);
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name AtariVox / SaveKey EEPROM. Offsets are relative to A26_SAVE_BASE
+ *  (project.toml, use the range allocated to your game). Each transfer of
+ *  up to 16 bytes takes one blank frame.                                  */
+/** @{ */
+/** Starts writing len bytes (copied now). Returns 0, or -1 when busy. */
+int  save_write(int offset, const void *src, int len);
+/** Starts reading len bytes into dst (filled when save_busy() drops). */
+int  save_read(int offset, void *dst, int len);
+int  save_busy(void);
+/** 1 if the last transfer was acknowledged by an EEPROM. */
+int  save_ok(void);
+/** High score table helper: n entries of 4 bytes stored at offset. */
+int  hiscore_load(int offset, uint32_t *table, int n);
+int  hiscore_save(int offset, const uint32_t *table, int n);
+/** Inserts score into a descending table; returns its rank or -1. */
+int  hiscore_insert(uint32_t *table, int n, uint32_t score);
+/** @} */
+
+/* ------------------------------------------------------------------------ */
+/** @name Utilities (no division inside the frame)                          */
+/** @{ */
+uint8_t  rand8(void);
+uint16_t rand16(void);
+/** 16.16 fixed point. */
+typedef int32_t fx;
+#define FX(v)      ((fx)((v) * 65536))
+#define FX_INT(v)  ((int)((v) >> 16))
+fx fx_mul(fx a, fx b);
+/** a / b for b in 1..255 through a reciprocal table. */
+fx fx_div8(fx a, int b);
+/** Axis-aligned box overlap. */
+int collide(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh);
+/** Word-wide fill (value repeated in each byte for unaligned edges) and
+ *  copy; n in bytes, any alignment. */
+void mem_set32(void *dst, uint32_t value, int n);
+void mem_copy32(void *dst, const void *src, int n);
+/** Points datastream ds (0..31) at display data offset dd (a DD_* value of
+ *  cart_cdfj_layout.h), for streams added in an ejected kernel. Streams
+ *  0..9 are reset by the runtime every frame. */
+void ds_point(int ds, int dd);
+/** Display data RAM left for the game (A26_USER_DISPLAY bytes). */
+uint8_t *a26_user_ram(void);
+/** @} */
+
+#endif

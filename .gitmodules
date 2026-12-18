@@ -1,0 +1,3 @@
+[submodule "third_party/cc2600"]
+	path = third_party/cc2600
+	url = https://github.com/cruzjomx/cc2600

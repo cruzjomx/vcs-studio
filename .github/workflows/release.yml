@@ -1,0 +1,39 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsdl2-dev libsdl2-ttf-dev libunicorn-dev \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core
+      - name: cc2600 and dasm
+        run: |
+          cargo install --path third_party/cc2600
+          git clone --depth 1 https://github.com/dasm-assembler/dasm /tmp/dasm
+          make -C /tmp/dasm && sudo install -m 755 /tmp/dasm/bin/dasm /usr/local/bin/
+      - name: Build and test
+        run: make && make test
+      - name: Package
+        run: |
+          make deb
+          git archive --format=tar.gz --prefix="vcs-studio-${GITHUB_REF_NAME#v}/" -o "dist/vcs-studio-${GITHUB_REF_NAME#v}.tar.gz" HEAD
+      - name: Release notes
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" '$0 ~ "^## "v" " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.deb dist/*.tar.gz --title "VCS Studio ${GITHUB_REF_NAME#v}" --notes-file notes.md

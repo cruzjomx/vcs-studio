@@ -1,0 +1,19 @@
+# Third-party components
+
+| Component | Where | Author | License |
+|---|---|---|---|
+| cc2600 (CDFJ fork) | used as the 6507 compiler; headers installed to `share/vcs-studio/cc2600` | Bruno Steux, cruzjomx | GPL-3.0 |
+| CDFJ driver (`sdk/driver/cdfj_driver.bin`) | linked into every ROM | Darrell Spice Jr, Chris Walton, Fred Quimby | distributed with the Collect tutorial and cc2600's CDFJ example for use in homebrew games |
+| Harmony C booter and CDFJ helpers (`sdk/arm/boot`, `sdk/arm/defines_cdfj.h`) | ARM runtime | Chris Walton, Fred Quimby, Darrell Spice Jr | as above |
+| microui (`studio/microui.*`) | VCS Studio UI | rxi | MIT, see `third_party/licenses/microui.txt` |
+| stb_image (`a26/stb_image.h`) | PNG import | Sean Barrett | public domain or MIT (header) |
+| Unicorn | ARM emulation in `emu/` (linked) | Unicorn Engine authors | GPL-2.0 |
+| SDL2, SDL2_ttf | VCS Studio | SDL developers | zlib |
+| Emulator core (`emu/hw.c`, `emu/gen_interp.c`, `emu/lib.c`, `emu/cpu.h`) | tools and player | JCV (Space Hive) | GPL-3.0-or-later |
+
+The AtariVox and SaveKey are hardware by Richard Hutchinson (AtariAge); no
+code of theirs is included. The SpeakJet allophone table follows the
+SpeakJet user manual.
+
+---
+(c) 2026 JCV Games

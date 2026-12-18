@@ -1,0 +1,134 @@
+# VCS Studio
+
+[![ci](https://github.com/cruzjomx/vcs-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/cruzjomx/vcs-studio/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/cruzjomx/vcs-studio)](https://github.com/cruzjomx/vcs-studio/releases)
+[![license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
+Atari 2600 development in C, built around the CDFJ cartridge format and the
+AtariVox. Write your game in plain C for the ARM coprocessor, draw sprites
+and playfields in the editor, and let the SDK generate the 6507 kernel,
+the bank layout and the timing.
+
+```
+a26 new mygame --template shooter
+cd mygame
+a26 run
+```
+
+(c) 2026 JCV Games
+
+![VCS Studio](docs/img/studio.png)
+
+![Code editor](docs/img/code-editor.png)
+
+## What you get
+
+| Part | What it does |
+|---|---|
+| `a26` | One command for the whole workflow: `new`, `build`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `kernel eject`, `voice`, `doctor` |
+| `sdk/6507` | The 6507 kernel, compiled by [cc2600](https://github.com/cruzjomx/cc2600): band kernel with per-band P0/P1 and missile/ball repositioning, 48-pixel text and logo lines, symmetric or asymmetric playfield, optional per-line colors, paddles and keyboard controller, TIA audio and CDFJ digital samples, AtariVox serial and SaveKey I2C |
+| `sdk/arm` | The runtime your game links with: sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
+| `studio/` | VCS Studio, the graphical editor: sprites, playfields (16 or 40 columns) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
+| `emu/` | Headless emulator (6507 + TIA + RIOT + CDFJ, ARM on Unicorn, AtariVox and SaveKey model, paddles, keyboard controller, NTSC and PAL palettes) used by `check`, `profile`, `shot`, the tests and the player |
+| `templates/` | `blank`, `collect`, `shooter`, `platformer` |
+| `docs/` | Manual, asset formats, Space Hive case study, tutorials, hardware notes |
+
+## Why the checks matter
+
+Stella runs the cartridge's ARM code without a time limit; a Harmony does
+not. A game that looks perfect in an emulator can roll or jump on real
+hardware. `a26 check` runs your ROM on the bundled emulator with a bot on the
+joystick and reports:
+
+```
+VCS Studio check: shooter (NTSC, 600 frames)
+  scanlines      262..262 (want 262)  ok
+  ARM VBLANK     12030 instructions, 57% of the Harmony budget
+  ARM OVERSCAN   85 instructions, 0% of the Harmony budget
+  1831 bytes free in CDFJ display data
+  18940 bytes free for ARM code
+  3749 bytes free in bank 0 (C code and tables)
+  ARM RAM        1212 of 2048 bytes for variables (the stack uses the rest)
+```
+
+It also catches misaligned ARM word accesses, which Stella treats as fatal
+and the hardware silently gets wrong. The budget figures come from the Space
+Hive measurements on a Harmony Encore ([case study](docs/case-study-space-hive.md)).
+
+## Install
+
+Requirements: a C compiler, `make`, SDL2, SDL2_ttf, Unicorn, the ARM
+toolchain, Rust (for cc2600) and dasm. On Debian/Ubuntu:
+
+```
+sudo apt install build-essential libsdl2-dev libsdl2-ttf-dev libunicorn-dev \
+                 gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core stella
+git clone --recursive https://github.com/cruzjomx/vcs-studio
+cd vcs-studio
+cargo install --path third_party/cc2600     # the 6507 C compiler (submodule)
+make && sudo make install
+a26 doctor            # checks everything; a26 doctor --install fetches what is missing
+```
+
+`a26 doctor --install` also builds dasm from source if it is not installed.
+Prebuilt `.deb` packages are on the
+[releases page](https://github.com/cruzjomx/vcs-studio/releases).
+
+## A first game
+
+```c
+#include "assets.h"
+
+static int x = 76;
+
+void on_init(void)   { set_background(COLOR(9, 0)); }
+void on_vblank(void)
+{
+    if (joy_left(0)) x--;
+    if (joy_right(0)) x++;
+    if (fire_pressed(0)) sfx_play(SFX_BEEP);
+    sprite_draw(SPR_SHIP, x, 150, 0);
+}
+```
+
+Start with [Your first game in 15 minutes](docs/tutorials/01-first-game.md),
+then read the [manual](docs/manual.md).
+
+## Documentation
+
+- [Contributing](CONTRIBUTING.md)
+- [Manual](docs/manual.md): pipeline, memory map, kernel, runtime API, tools
+- [Asset formats](docs/assets.md)
+- [Architecture](docs/architecture.md)
+- [Space Hive case study](docs/case-study-space-hive.md)
+- [Hardware notes](docs/hardware-notes.md)
+- Tutorials: [first game](docs/tutorials/01-first-game.md) ·
+  [kernel in C](docs/tutorials/02-kernel-in-c.md) ·
+  [sound and music](docs/tutorials/03-sound-and-music.md) ·
+  [AtariVox speech](docs/tutorials/04-atarivox-speech.md) ·
+  [high scores](docs/tutorials/05-high-scores.md) ·
+  [ARM budget](docs/tutorials/06-arm-budget.md)
+- API reference: `make docs` (Doxygen, output in `docs/api/`)
+
+## Testing
+
+`make test` builds every template for NTSC and PAL plus AtariVox, digital
+speech and display test cartridges, then checks scanlines, the ARM budget, an
+EEPROM round trip across a page boundary, the SpeakJet byte stream, digital
+speech output and the pixels of text lines and moved missiles. The line counts
+of the emulator are matched against Stella's scanline counter.
+
+## Credits
+
+- cc2600 by Bruno Steux; CDFJ support and language extensions by cruzjomx (GPL-3.0)
+- CDFJ driver and the Collect tutorial by Darrell Spice Jr (SpiceWare); Harmony
+  C booter by Chris Walton, Fred Quimby and Darrell Spice Jr
+- AtariVox and SaveKey by Richard Hutchinson (AtariAge)
+- microui by rxi (MIT)
+- Emulator core and the techniques in the runtime come from Space Hive by JCV
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). Games you build are yours; the
+runtime linked into them is GPL, like cc2600's output support code. See
+[THIRD_PARTY.md](THIRD_PARTY.md) for the components and their licenses.

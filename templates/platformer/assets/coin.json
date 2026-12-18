@@ -1,0 +1,4 @@
+{ "type": "sprite", "name": "coin",
+  "frames": [["..XX....", ".XXXX...", "XX..XX..", "XX..XX..", ".XXXX...", "..XX...."],
+             ["..XX....", "..XX....", ".XXXX...", ".XXXX...", "..XX....", "..XX...."]],
+  "color": "0x1E" }

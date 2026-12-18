@@ -1,0 +1,14 @@
+{
+  "type": "sprite", "name": "ship",
+  "frames": [[
+    "...XX...",
+    "...XX...",
+    "..XXXX..",
+    ".XX..XX.",
+    "XXXXXXXX",
+    "XX.XX.XX",
+    "X..XX..X",
+    "...XX..."
+  ]],
+  "colors": ["0x0E", "0x0E", "0x8C", "0x8A", "0x88", "0x86", "0x44", "0x46"]
+}

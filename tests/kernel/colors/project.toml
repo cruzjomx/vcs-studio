@@ -1,0 +1,22 @@
+[project]
+name = "colorstest"
+version = "1.0"
+
+[video]
+standard = "NTSC"
+kernel_lines = 192
+
+[kernel]
+missiles = false
+max_sprites = 16
+user_display = 0
+line_colors = true
+playfield = "symmetric"
+
+[input]
+controllers = "paddles"
+paddles = 2
+
+[atarivox]
+enabled = false
+save_base = 0x3000

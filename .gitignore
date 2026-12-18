@@ -1,0 +1,6 @@
+bin/
+emu/*.o
+emu/libemu.a
+dist/
+docs/api/
+build/

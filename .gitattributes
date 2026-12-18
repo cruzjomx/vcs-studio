@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.bin binary
+*.wav binary
+*.mid binary
+*.ttf binary
+sdk/driver/*.bin binary

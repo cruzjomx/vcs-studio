@@ -1,0 +1,16 @@
+[project]
+name = "displaytest"
+version = "1.0"
+
+[video]
+standard = "NTSC"
+kernel_lines = 192
+
+[kernel]
+missiles = true
+max_sprites = 16
+user_display = 256
+
+[atarivox]
+enabled = false
+save_base = 0x3000

@@ -1,0 +1,47 @@
+# Design decisions
+
+One line per decision, with the reason.
+
+- The 6507 kernel is written in C for cc2600, with cycle-counted helpers in an included `.asm` (band header and body loop, AtariVox): cc2600 cannot guarantee exact cycle placement of a 13-iteration positioning loop followed by `WSYNC`.
+- One kernel segment type (band) instead of Space Hive's list of segment types: covers sprites, playfield and missiles for most games; `a26 kernel eject` is the path to more.
+- Three header lines per band (setup, P0, P1): the stream reads and NUSIZ/REFP writes do not fit after a body line, and moving RESP later than cycle 71 would push the next `WSYNC` past the line end.
+- HMOVE on every body line: hides the HMOVE comb on drawn lines; header lines keep it to leave the full coarse range for positioning.
+- Positions are computed on the ARM (coarse count and HM) with `n = (x - base + 6) * 4370 >> 16`: no division on either CPU.
+- Sprites over the per-band limit are dropped with a rotating priority (fair flicker), as in Space Hive v5.4.
+- Playfield columns are PF1/PF2 of the left half (16 columns); PF0 is per frame. PF0 per line does not fit before its display time in the body line.
+- Text uses a 3x5 font in the playfield: no extra kernel segment, at the cost of the right half repeating or mirroring the left.
+- Music on the TIA oscillators, effects on channel 1, registers written once per frame: Space Hive v5.2 found the CDFJ digital music hums while the ARM runs.
+- Speech goes to the AtariVox when present; otherwise CDFJ 4-bit samples, as in Space Hive v5 (`speak()` picks).
+- AMPLITUDE is copied to AUDV0 on every body line and in the timer waits; between phrases it carries the music volume from a constant block, so one kernel path serves speech and music.
+- The CDFJ driver's audio entry points (setNote, resetWave, getWavePtr) are served by the emulator itself, as Stella does.
+- Text bands (48 pixels) and missile lines reuse Space Hive's TEXT and BAND3 timings; the setup line of a band reads the whole record and must fit in one line, hence the band loop in assembly and one blank line before the first band.
+- A missile/ball draw at a new x moves its object in a band header, one object per band; draws that cannot be placed are skipped for the frame.
+- The playfield grid and the band layout scratch live in display data to keep ARM RAM for the stack.
+- One SpeakJet byte per frame in OVERSCAN: 8.6 scanlines, well above the speaking rate.
+- EEPROM transfers run in a blank frame (up to 16 bytes): an I2C transfer does not fit in OVERSCAN next to the ARM call; a timed blank frame keeps the frame length exact.
+- The EEPROM wait in PAL needs two TIM64T timers (more than 255 units).
+- Frame timers are derived from a fixed overhead of 188 cycles, matched against Stella's scanline counter for NTSC and PAL; the emulator's line count was corrected to agree with Stella.
+- The ARM budget is 500 instructions per TIM64T unit, from Space Hive's 30 000 in 56 units (10 % under the Harmony measurement), rounded down.
+- `mem_set32`/`mem_copy32` handle unaligned edges: cc2600 lays out display variables byte-aligned and the ARM7TDMI silently corrupts misaligned word stores (Stella stops on them).
+- The emulator reports misaligned ARM accesses and `a26 check` fails on them.
+- The `.bss.*` sections are listed in the linker script so `-fdata-sections` variables are cleared by the booter.
+- Asset files are JSON with one sprite row per string, so diffs stay readable.
+- The editor uses microui on SDL2 with SDL_ttf: pure C, small, no toolkit to install beyond SDL.
+- Source code is edited in the user's editor (`$VISUAL`/`$EDITOR`), with clickable build errors in Studio, instead of an embedded text editor.
+- The built-in player and the tools share one emulator (`emu/`), so what `a26 check` measures is what the player shows.
+- `a26 debug` is a line-oriented debugger reading stdin: scriptable, works over SSH, and shares the emulator with the Studio player's debug panel.
+- The code editor is built into Studio (microui widget) with completion from `sdk/arm/a26.h` and `build/assets.h`; an external editor stays one click away.
+- PNG decoding uses stb_image (public domain/MIT), MIDI parsing is a small in-house reader: no new runtime dependencies.
+- Songs with patterns are expanded by the asset compiler; the runtime plays flat sequences as before.
+- Studio finds `a26`, `cc2600` and `dasm` next to its own binary first (AppImage, custom prefixes).
+- The SDK is GPL-3.0-or-later, the license of cc2600 and of the Space Hive emulator core it builds on.
+
+- Band records are read at the start of a fresh line (the body loop ends with WSYNC). Reading them in the tail of the last body line made the line count depend on the body length, which the options now vary from 46 to 71 cycles.
+- The overscan timer starts 26 cycles after the last band and is one unit shorter, so it expires mid-line: Stella and the built-in emulator differ by a few cycles on timer expiry, and a timer that expires near the line edge gave 263 lines in one and 262 in the other. EEPROM frames call the same delay.
+- Kernel options are resolved by `a26 build` against the 76-cycle line (asymmetric playfield first, then line colors, then paddles) instead of letting a project produce a kernel that overruns.
+- Paddles are sampled with one `STA DSWRITE` per body line and decoded on the ARM through the band list, rather than counted on the 6507: the kernel stays branch-free.
+- The keypad is scanned in OVERSCAN (8 lines), the logo reuses the text band with the color write in the cycles the text spends in NOPs.
+- The DSPTR bytes are fetched before the first write: DSPTR moves the pointer that DSCOMM reads from.
+
+---
+(c) 2026 JCV Games

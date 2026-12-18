@@ -1,0 +1,51 @@
+# Changelog
+
+## 1.3.0 - 2026-12-18
+
+- Kernel options in `project.toml`: `line_colors` (COLUBK/COLUPF per line: `line_bg()`, `line_pf_color()`, `line_colors_fill()`), `playfield = "asymmetric"` (40 columns: `pf_rows40()`, `pf_load40()`, 40-column `pf_set/pf_get`), `[input] controllers = "paddles"|"keypad"` (`paddle()`, `paddle_fire()`, `keypad()`, `keypad_pressed()`, `keypad_get()`). `a26 build` turns off what does not fit in the line and says so.
+- LOGO segment: logo assets (48 pixels, a color per line), `logo_draw()`, `a26 import logo`, logo editor in VCS Studio.
+- Wide playfield assets (`"width": 40`), `a26 import playfield --wide`, 40-column mode in the playfield editor.
+- Kernel: one band routine for every option; records read on a fresh line; the overscan timer expires mid-line. 262/312 lines in Stella and in the emulator for every combination tested.
+- Missile and ball draws that do not get a band rotate with the sprites' priority instead of always losing the lowest draws.
+- `max_sprites` up to 48.
+- MIDI import follows tempo changes.
+- PAL palette in the emulator, `a26 shot` (312 lines) and VCS Studio.
+- Debugger: ARM breakpoints (`ab`), watches on console RAM and display data (`w`, `wd`, `wl`, `wx`), paddle and keypad input (`pad`, `key`).
+- Emulator: paddles (VBLANK dump and charge time) and the keyboard controller; Studio player controls for both; `a26 run` selects the controller in Stella.
+- Fixes: the ARM build now depends on `a26_config.h` (options changed without a layout change kept old code); the paddle pointer read.
+- Tests: kernel option projects (line colors, logo, paddles; asymmetric playfield, keypad), logo and wide imports.
+
+## 1.2.0 - 2026-12-17
+
+- `a26 debug`: breakpoints on labels, instruction and frame stepping, registers with beam position, disassembly with symbol names, console RAM with variable names, display data by name, EEPROM, ARM statistics, input, screenshots; scriptable from stdin.
+- Player debug panel in VCS Studio: pause, frame and instruction step, registers, disassembly, RAM.
+- Built-in code editor in VCS Studio: syntax colors, completion of the runtime API and asset ids, prototypes in the status line, build errors on their lines, undo, clipboard.
+- `a26 import sprite|playfield file.png` and `a26 import song file.mid`; Import buttons in the sprite, playfield and song editors.
+- Songs with patterns, order and transposition; pattern editing and transpose buttons in the song editor.
+- `make appimage` (needs linuxdeploy and appimagetool); Studio and a26 find bundled tools next to their binary.
+- Tests: imports, pattern songs and a scripted debugger session.
+
+## 1.1.0 - 2026-12-17
+
+- Digital speech without an AtariVox: phrases take a `"wav"`, compiled to 4-bit CDFJ samples; `speak()` chooses the AtariVox or the sample; `voice_play()`, `voice_busy()`, `voice_stop()`; `a26 voice` preview; *Play sample* in the phrase editor.
+- Kernel: band loop in assembly with Space Hive's BAND3 (move a missile or the ball per band) and TEXT (48-pixel line) segments; AMPLITUDE copied to AUDV0 on every body line and in the timer waits.
+- `missile_draw()` accepts up to 8 draws per frame at different x; `text48_draw()`.
+- Emulator: CDFJ sample mode and the driver's audio entry points.
+- Shooter template: 48-pixel score, three bombs, spoken phrases with digital fallback.
+- Tests: digital speech and display (text lines, moved missile and ball).
+- Playfield grid and band scratch moved to display data (more ARM stack).
+
+## 1.0.0 - 2026-12-17
+
+First release.
+
+- `a26` tool: new, build, run, check, profile, shot, flash, watch, assets, kernel eject, doctor.
+- CDFJ band kernel in C (cc2600) with cycle-counted positioning and body loop; NTSC and PAL.
+- ARM runtime: sprites with band packing and fair flicker, playfield, 3x5 text, input, state machine, TIA effects and two-voice music, AtariVox speech, AtariVox/SaveKey EEPROM, fixed point, word-wide memory helpers.
+- VCS Studio editor: sprites, playfields, sound effects, songs, AtariVox phrases, build log, built-in player.
+- Emulator: 6507/TIA/RIOT/CDFJ with Unicorn for the ARM, AtariVox model, misaligned access checks, scanline count matched to Stella.
+- Templates: blank, collect, shooter, platformer.
+- Documentation: manual, asset formats, architecture, Space Hive case study, hardware notes, six tutorials.
+
+---
+(c) 2026 JCV Games

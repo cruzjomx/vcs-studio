@@ -1,0 +1,8 @@
+{
+  "type": "sprite", "name": "hero",
+  "frames": [
+    ["..XXX...", "..XXXX..", "...XX...", ".XXXXX..", "X.XXX.X.", "..XXX...", "..X.X...", ".XX.XX.."],
+    ["..XXX...", "..XXXX..", "...XX...", ".XXXXX..", "X.XXX.X.", "..XXX...", ".X...X..", "XX...XX."]
+  ],
+  "colors": ["0x2C", "0x3E", "0x3C", "0x86", "0x86", "0x84", "0x14", "0x12"]
+}

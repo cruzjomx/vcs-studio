@@ -1,0 +1,566 @@
+/*
+ * main.c - the a26 command line tool.
+ *
+ *   a26 new <name> [--template t] [--pal] [--no-avox]   create a project
+ *   a26 build                                          build build/<name>.bin
+ *   a26 run [--stella|--emu] [--avox]                  build and play
+ *   a26 check [--frames n]                             hardware budget report
+ *   a26 debug                                          interactive debugger
+ *   a26 import sprite|playfield|logo <png> | song <mid>   assets from files
+ *   a26 profile [--frames n] [--html file]             ARM time per function
+ *   a26 shot [file.png] [--frames n]                   screenshot
+ *   a26 flash [dir]                                    copy to Harmony/PlusCart
+ *   a26 watch                                          rebuild on save
+ *   a26 assets                                         compile assets only
+ *   a26 kernel eject                                   customize the 6507 kernel
+ *   a26 voice file.wav [--rate n]                      preview 4-bit speech
+ *   a26 doctor [--install]                             check dependencies
+ *
+ * (c) 2026 JCV Games
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#define _GNU_SOURCE
+#include <ctype.h>
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include "a26emu.h"
+#include "assets.h"
+#include "import.h"
+#include "util.h"
+
+static a26_project proj;
+static char err[1024];
+
+static int fail(const char *fmt, const char *arg)
+{
+    fprintf(stderr, "a26: ");
+    fprintf(stderr, fmt, arg);
+    fputc('\n', stderr);
+    return 1;
+}
+
+static const char *opt(int argc, char **argv, const char *name, const char *def)
+{
+    for (int i = 0; i < argc - 1; i++) if (!strcmp(argv[i], name)) return argv[i + 1];
+    return def;
+}
+
+static int flag(int argc, char **argv, const char *name)
+{
+    for (int i = 0; i < argc; i++) if (!strcmp(argv[i], name)) return 1;
+    return 0;
+}
+
+static int load_project(void)
+{
+    if (project_load("project.toml", &proj, err, sizeof err)) return fail("%s", err);
+    dir_make("build");
+    return 0;
+}
+
+static const char *templates_root(void)
+{
+    static char buf[2300];
+    const char *e = getenv("A26_TEMPLATES");
+    if (e) return e;
+    snprintf(buf, sizeof buf, "%s/../templates", sdk_root());
+    return buf;
+}
+
+/* Writes path only when the content changed, so make does not rebuild. */
+static int replace_if_changed(const char *tmp, const char *path)
+{
+    size_t a = 0, b = 0;
+    char *x = file_read(tmp, &a), *y = file_read(path, &b);
+    int same = x && y && a == b && !memcmp(x, y, a);
+    free(x); free(y);
+    if (same) return unlink(tmp);
+    return rename(tmp, path);
+}
+
+/* ------------------------------------------------------------------------ */
+static int cmd_new(int argc, char **argv)
+{
+    const char *name = argc > 1 && argv[1][0] != '-' ? argv[1] : NULL;
+    const char *tpl = opt(argc, argv, "--template", "blank");
+    char src[2400], path[1100];
+    if (!name) return fail("%s", "usage: a26 new <name> [--template blank|collect|shooter|platformer]");
+    if (file_exists(name)) return fail("%s already exists", name);
+    snprintf(src, sizeof src, "%s/%s", templates_root(), tpl);
+    if (!file_exists(src)) return fail("no template \"%s\" (blank, collect, shooter, platformer)", tpl);
+    copy_tree(src, name);
+    snprintf(path, sizeof path, "%s/project.toml", name);
+    if (project_load(path, &proj, err, sizeof err)) project_defaults(&proj, name);
+    snprintf(proj.name, sizeof proj.name, "%s", name);
+    if (flag(argc, argv, "--pal")) { strcpy(proj.standard, "PAL"); proj.lines = 228; }
+    if (flag(argc, argv, "--no-avox")) proj.avox = 0;
+    project_save(path, &proj);
+    snprintf(path, sizeof path, "%s/build", name);
+    dir_make(path);
+    printf("Created %s from the %s template.\n  cd %s && a26 run\n", name, tpl, name);
+    return 0;
+}
+
+static int build_assets(void)
+{
+    if (config_write("build/a26_config.h.tmp", &proj)) return fail("%s", "cannot write build/a26_config.h");
+    replace_if_changed("build/a26_config.h.tmp", "build/a26_config.h");
+    replace_if_changed("build/a26_config.asm.tmp", "build/a26_config.asm");
+    if (assets_build(".", &proj, err, sizeof err)) return fail("%s", err);
+    return 0;
+}
+
+static void explain(void)
+{
+    char *log = file_read("build/make.log", NULL);
+    if (!log) return;
+    fputs(log, stderr);
+    if (strstr(log, "region `ram' overflowed"))
+        fprintf(stderr, "hint: ARM RAM (2 KB for variables and stack) is full. Make tables const so they\n"
+                        "      stay in ROM, or keep big buffers in display data (a26_user_ram()).\n");
+    if (strstr(log, "region `C_code' overflowed") || strstr(log, "Origin Reverse-indexed"))
+        fprintf(stderr, "hint: the ARM code does not fit the free ROM banks. Check `a26 check` for the map.\n");
+    if (strstr(log, "undefined reference to `a26_sprites'"))
+        fprintf(stderr, "hint: no sprite assets yet: add assets/<name>.json with \"type\": \"sprite\".\n");
+    free(log);
+}
+
+static int cmd_build(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    if (load_project() || build_assets()) return 1;
+    int r = run_cmd("make -s -f '%s/mk/a26.mk' NAME='%s' A26_SDK='%s' CC2600_INC='%s' %s > build/make.log 2>&1",
+                    sdk_root(), proj.name, sdk_root(), cc2600_headers(),
+                    getenv("CC2600") ? "CC2600=\"$CC2600\"" : "");
+    if (r) { explain(); return fail("%s", "build failed"); }
+    char *log = file_read("build/make.log", NULL);
+    if (log && strstr(log, "warning")) fputs(log, stderr);
+    free(log);
+    printf("build/%s.bin\n", proj.name);
+    return 0;
+}
+
+static int load_rom(void)
+{
+    char path[256];
+    size_t n;
+    snprintf(path, sizeof path, "build/%s.bin", proj.name);
+    unsigned char *rom = (unsigned char *)file_read(path, &n);
+    if (!rom || a26emu_load(rom, n)) { free(rom); return fail("cannot load %s", path); }
+    free(rom);
+    a26emu_avox(proj.avox);
+    a26emu_set_pal(!strcmp(proj.standard, "PAL"));
+    a26emu_keypad(!strcmp(proj.controllers, "keypad"), 0);
+    return 0;
+}
+
+/* A simple bot for the measuring commands: holds directions, fires, and
+ * presses RESET now and then so menus and game states get exercised. */
+static void bot_input(int f)
+{
+    static const uint8_t dirs[] = { 0xFF, 0x7F, 0xBF, 0xEF, 0xDF, 0x6F, 0xAF };
+    uint8_t swchb = (f % 300) == 30 ? 0x0A : 0x0B;
+    a26emu_input(dirs[(f / 37) % 7], (f / 11) & 1, (f / 13) & 1, swchb);
+    a26emu_paddle(0, (f * 3) & 255);
+    a26emu_paddle(1, 255 - ((f * 5) & 255));
+}
+
+static int cmd_check(int argc, char **argv)
+{
+    int frames = atoi(opt(argc, argv, "--frames", "600")), lmin = 999, lmax = 0, bad = 0;
+    uint32_t vb_max = 0, os_max = 0;
+    int pal = !strcmp(proj.standard, "PAL"), want = pal ? 312 : 262;
+    if (cmd_build(argc, argv) || load_rom()) return 1;
+    for (int f = 0; f < frames; f++) {
+        bot_input(f);
+        int l = a26emu_frame();
+        const a26emu_arm_stats *s = a26emu_arm();
+        if (f < 2) continue;
+        if (l < lmin) lmin = l;
+        if (l > lmax) lmax = l;
+        if (l != want) {
+            bad++;
+            if (flag(argc, argv, "-v"))
+                printf("  frame %d: %d lines, ARM %u/%u instructions\n", f, l, s->instr[0], s->instr[1]);
+        }
+        if (s->calls > 0 && s->instr[0] > vb_max) vb_max = s->instr[0];
+        if (s->calls > 1 && s->instr[1] > os_max) os_max = s->instr[1];
+    }
+    /* Budget estimate: about 500 ARM instructions per TIM64T unit of the
+     * phase on a Harmony Encore (Space Hive measurements, v5.1). */
+    char *c = file_read("build/a26_config.h", NULL);
+    int vb_tim = 0, os_tim = 0;
+    if (c) {
+        char *p = strstr(c, "A26_VBLANK_TIM ");
+        if (p) vb_tim = atoi(p + 15);
+        p = strstr(c, "A26_OVERSCAN_TIM ");
+        if (p) os_tim = atoi(p + 17);
+        free(c);
+    }
+    uint32_t vb_budget = (uint32_t)vb_tim * 500, os_budget = (uint32_t)(os_tim > 12 ? os_tim - 12 : 1) * 500;
+    printf("VCS Studio check: %s (%s, %d frames)\n", proj.name, proj.standard, frames);
+    printf("  scanlines      %d..%d (want %d)%s\n", lmin, lmax, want, bad ? "  <-- frames with wrong length" : "  ok");
+    printf("  ARM VBLANK     %u instructions, %u%% of the Harmony budget%s\n", vb_max,
+           vb_budget ? vb_max * 100 / vb_budget : 0, vb_max > vb_budget ? "  <-- too slow for real hardware" : "");
+    printf("  ARM OVERSCAN   %u instructions, %u%% of the Harmony budget%s\n", os_max,
+           os_budget ? os_max * 100 / os_budget : 0, os_max > os_budget ? "  <-- too slow for real hardware" : "");
+    char *log = file_read("build/dasm.log", NULL);
+    if (log) {
+        for (char *l = strtok(log, "\n"); l; l = strtok(NULL, "\n"))
+            if (strstr(l, "free")) printf("  %s\n", l + strspn(l, " "));
+        free(log);
+    }
+    char *map = file_read("build/arm.map", NULL);
+    if (map) {
+        char *d = strstr(map, "\n.data "), *b = strstr(map, "\n.bss ");
+        unsigned long ds = 0, bs = 0, a;
+        if (d) sscanf(d, "\n.data %lx %lx", &a, &ds);
+        if (b) sscanf(b, "\n.bss %lx %lx", &a, &bs);
+        printf("  ARM RAM        %lu of 2048 bytes for variables (the stack uses the rest)%s\n",
+               ds + bs, ds + bs > 1536 ? "  <-- little stack left" : "");
+        free(map);
+    }
+    uint32_t mpc, maddr, mis = a26emu_misaligned(&mpc, &maddr);
+    if (mis) {
+        char cmd[128], fn[256] = "?";
+        snprintf(cmd, sizeof cmd, "arm-none-eabi-addr2line -f -e build/arm.elf 0x%x", mpc);
+        FILE *p = popen(cmd, "r");
+        if (p) { if (!fgets(fn, sizeof fn, p)) strcpy(fn, "?"); pclose(p); fn[strcspn(fn, "\n")] = 0; }
+        printf("  ARM ERROR      %u misaligned word accesses, first at 0x%08X in %s()\n"
+               "                 (real hardware writes the wrong bytes, Stella stops)\n", mis, maddr, fn);
+        bad++;
+    }
+    if (proj.avox && proj.save_base == 0x3000)
+        printf("  AtariVox       save_base is the default 0x3000: request a range for your game\n");
+    return bad || vb_max > vb_budget || os_max > os_budget;
+}
+
+typedef struct { unsigned addr; char name[96]; unsigned long long n; } fn_t;
+
+static int cmp_fn(const void *a, const void *b)
+{
+    const fn_t *x = a, *y = b;
+    return y->n > x->n ? 1 : y->n < x->n ? -1 : 0;
+}
+
+static int cmd_profile(int argc, char **argv)
+{
+    int frames = atoi(opt(argc, argv, "--frames", "300"));
+    const char *html = opt(argc, argv, "--html", NULL);
+    fn_t *fn = calloc(4096, sizeof *fn);
+    int nf = 0;
+    unsigned long long total = 0;
+    char line[512];
+    if (cmd_build(argc, argv) || load_rom()) return 1;
+    a26emu_profile(1);
+    for (int f = 0; f < frames; f++) { bot_input(f); a26emu_frame(); }
+    FILE *nm = popen("arm-none-eabi-nm -n build/arm.elf", "r");
+    while (nm && fgets(line, sizeof line, nm) && nf < 4096) {
+        char t;
+        if (sscanf(line, "%x %c %95s", &fn[nf].addr, &t, fn[nf].name) == 3 && (t == 'T' || t == 't')) {
+            fn[nf].addr &= ~1u;
+            nf++;
+        }
+    }
+    if (nm) pclose(nm);
+    for (int i = 0; i < nf; i++) {
+        unsigned end = i + 1 < nf ? fn[i + 1].addr : 0x8000;
+        for (unsigned a = fn[i].addr; a < end; a += 2) fn[i].n += a26emu_profile_count(a);
+        total += fn[i].n;
+    }
+    qsort(fn, (size_t)nf, sizeof *fn, cmp_fn);
+    FILE *h = html ? fopen(html, "w") : NULL;
+    if (h) fprintf(h, "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>%s profile</title><style>"
+                      "body{font:14px system-ui;margin:2em;max-width:52em}td{padding:2px 10px}"
+                      ".b{background:#4a7;height:10px}</style></head><body><h1>%s: ARM profile</h1>"
+                      "<p>%d frames, instructions per frame.</p><table>", proj.name, proj.name, frames);
+    printf("ARM instructions per frame (%d frames)\n", frames);
+    for (int i = 0; i < nf && fn[i].n; i++) {
+        unsigned long long per = fn[i].n / (unsigned)frames;
+        printf("%10llu  %5.1f%%  %s\n", per, 100.0 * (double)fn[i].n / (double)total, fn[i].name);
+        if (h) fprintf(h, "<tr><td>%s</td><td>%llu</td><td><div class=\"b\" style=\"width:%dpx\"></div></td></tr>",
+                       fn[i].name, per, (int)(300.0 * (double)fn[i].n / (double)fn[0].n));
+    }
+    if (h) { fprintf(h, "</table><p>%s</p></body></html>\n", A26_COPYRIGHT); fclose(h); }
+    free(fn);
+    return 0;
+}
+
+static int save_shot(const char *path)
+{
+    const uint8_t *fb = a26emu_framebuffer();
+    const uint32_t *pal = a26emu_palette();
+    int h = strcmp(proj.standard, "PAL") ? 262 : 312;
+    unsigned char *rgb = malloc(320 * 312 * 3);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < 320; x++) {
+            uint32_t c = pal[fb[y * 160 + x / 2] >> 1];
+            unsigned char *p = rgb + (y * 320 + x) * 3;
+            p[0] = (unsigned char)(c >> 16); p[1] = (unsigned char)(c >> 8); p[2] = (unsigned char)c;
+        }
+    int r = write_png(path, rgb, 320, h);
+    free(rgb);
+    return r;
+}
+
+static int cmd_shot(int argc, char **argv)
+{
+    const char *out = argc > 1 && argv[1][0] != '-' ? argv[1] : "build/shot.png";
+    int frames = atoi(opt(argc, argv, "--frames", "120"));
+    const char *joy = opt(argc, argv, "--joy", "");
+    if (cmd_build(argc, argv) || load_rom()) return 1;
+    for (int f = 0; f < frames; f++) {
+        uint8_t sw = 0xFF;
+        if (strchr(joy, 'U')) sw &= 0xEF;
+        if (strchr(joy, 'D')) sw &= 0xDF;
+        if (strchr(joy, 'L')) sw &= 0xBF;
+        if (strchr(joy, 'R')) sw &= 0x7F;
+        a26emu_input(sw, strchr(joy, 'F') != NULL, 0, f == frames / 2 && strchr(joy, 'S') ? 0x0A : 0x0B);
+        a26emu_frame();
+    }
+    if (save_shot(out)) return fail("cannot write %s", out);
+    printf("%s\n", out);
+    return 0;
+}
+
+static int cmd_run(int argc, char **argv)
+{
+    char rom[256];
+    if (cmd_build(argc, argv)) return 1;
+    snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
+    if (!flag(argc, argv, "--emu") && !run_cmd("command -v stella > /dev/null")) {
+        int avox = proj.avox || flag(argc, argv, "--avox");
+        const char *lc = !strcmp(proj.controllers, "paddles") ? "-lc Paddles" : !strcmp(proj.controllers, "keypad") ? "-lc Keyboard" : "";
+        return run_cmd("stella %s %s '%s'", lc, avox ? "-rc AtariVox" : "", rom);
+    }
+    return run_cmd("vcs-studio --play '%s'", rom);
+}
+
+static int cmd_flash(int argc, char **argv)
+{
+    char rom[256], dst[1024] = "";
+    size_t n;
+    if (cmd_build(argc, argv)) return 1;
+    if (argc > 1 && argv[1][0] != '-') snprintf(dst, sizeof dst, "%s", argv[1]);
+    else {
+        /* first mounted volume under /media/<user> or /run/media/<user> */
+        const char *user = getenv("USER");
+        const char *bases[] = { "/media", "/run/media" };
+        for (int i = 0; i < 2 && !dst[0]; i++) {
+            char base[512];
+            snprintf(base, sizeof base, "%s/%s", bases[i], user ? user : "");
+            DIR *d = opendir(base);
+            struct dirent *e;
+            while (d && (e = readdir(d)))
+                if (e->d_name[0] != '.') { snprintf(dst, sizeof dst, "%s/%s", base, e->d_name); break; }
+            if (d) closedir(d);
+        }
+    }
+    if (!dst[0]) return fail("%s", "no cartridge SD card mounted; give the folder: a26 flash /path");
+    snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
+    char *data = file_read(rom, &n), out[1400];
+    snprintf(out, sizeof out, "%s/%s.bin", dst, proj.name);
+    if (!data || file_write(out, data, n)) { free(data); return fail("cannot write %s", out); }
+    free(data);
+    run_cmd("sync");
+    printf("%s\n", out);
+    return 0;
+}
+
+static long newest(const char *dir)
+{
+    long t = 0;
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char p[1024];
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        if (file_mtime(p) > t) t = file_mtime(p);
+    }
+    if (d) closedir(d);
+    return t;
+}
+
+static int cmd_watch(int argc, char **argv)
+{
+    long last = 0;
+    printf("Watching src/, assets/ and project.toml (Ctrl+C to stop)\n");
+    for (;;) {
+        long t = newest("src");
+        if (newest("assets") > t) t = newest("assets");
+        if (file_mtime("project.toml") > t) t = file_mtime("project.toml");
+        if (t != last) {
+            last = t;
+            time_t now = time(NULL);
+            char ts[16];
+            strftime(ts, sizeof ts, "%H:%M:%S", localtime(&now));
+            printf("[%s] ", ts);
+            fflush(stdout);
+            cmd_build(argc, argv);
+        }
+        usleep(400000);
+    }
+    return 0;
+}
+
+static int cmd_doctor(int argc, char **argv)
+{
+    static const struct { const char *cmd, *what, *apt; } tools[] = {
+        { "cc2600", "C compiler for the 6507 (cruzjomx fork)", NULL },
+        { "dasm", "6502 assembler", NULL },
+        { "arm-none-eabi-gcc", "ARM compiler", "gcc-arm-none-eabi libnewlib-arm-none-eabi" },
+        { "stella", "emulator (optional, a26 run --emu works without it)", "stella" },
+        { "make", "build tool", "make" },
+    };
+    int missing = 0, install = flag(argc, argv, "--install");
+    printf("VCS Studio %s %s\n  SDK      %s\n  headers  %s%s\n", A26_VERSION, A26_COPYRIGHT, sdk_root(),
+           cc2600_headers(), file_exists(cc2600_headers()) ? "" : "  (missing)");
+    for (size_t i = 0; i < sizeof tools / sizeof tools[0]; i++) {
+        char q[128];
+        snprintf(q, sizeof q, "command -v %s > /dev/null", tools[i].cmd);
+        int ok = !run_cmd("%s", q);
+        printf("  %-18s %s  %s\n", tools[i].cmd, ok ? "ok     " : "MISSING", tools[i].what);
+        if (ok) continue;
+        missing++;
+        if (!install) continue;
+        if (tools[i].apt) run_cmd("sudo apt-get install -y %s", tools[i].apt);
+        else if (!strcmp(tools[i].cmd, "cc2600"))
+            run_cmd("cargo install --git https://github.com/cruzjomx/cc2600");
+        else if (!strcmp(tools[i].cmd, "dasm"))
+            run_cmd("cd /tmp && rm -rf dasm && git clone --depth 1 https://github.com/dasm-assembler/dasm && "
+                    "make -C dasm && sudo install -m 755 dasm/bin/dasm /usr/local/bin/");
+    }
+    if (missing && !install) printf("Run `a26 doctor --install` to install what is missing.\n");
+    return missing && !install;
+}
+
+static int cmd_kernel(int argc, char **argv)
+{
+    char src[2300];
+    if (argc < 2 || strcmp(argv[1], "eject")) return fail("%s", "usage: a26 kernel eject");
+    if (file_exists("kernel/a26_kernel.c")) return fail("%s", "kernel/ already exists");
+    dir_make("kernel");
+    const char *files[] = { "a26_kernel.c", "a26_kernel.asm" };
+    for (int i = 0; i < 2; i++) {
+        size_t n;
+        char dst[64];
+        snprintf(src, sizeof src, "%s/6507/%s", sdk_root(), files[i]);
+        snprintf(dst, sizeof dst, "kernel/%s", files[i]);
+        char *d = file_read(src, &n);
+        if (!d || file_write(dst, d, n)) { free(d); return fail("cannot copy %s", src); }
+        free(d);
+    }
+    printf("kernel/a26_kernel.c and kernel/a26_kernel.asm now build this project's 6507 side.\n"
+           "Keep the a26_comm.h contract (sdk/shared) or change the ARM runtime to match.\n");
+    return 0;
+}
+
+static int cmd_voice(int argc, char **argv)
+{
+    const char *in = argc > 1 && argv[1][0] != '-' ? argv[1] : NULL;
+    int rate = atoi(opt(argc, argv, "--rate", "6000"));
+    uint8_t *d;
+    size_t n;
+    char out[1100];
+    if (!in) return fail("%s", "usage: a26 voice file.wav [--rate hz]");
+    if (voice_encode(in, rate, &d, &n, err, sizeof err)) return fail("%s", err);
+    snprintf(out, sizeof out, "%.*s_4bit.wav", (int)(strlen(in) > 4 ? strlen(in) - 4 : strlen(in)), in);
+    voice_preview(out, d, n, rate);
+    printf("%s: %zu bytes of ROM, %.2f s at %d Hz\n  listen: %s\n", in, n, n * 2.0 / rate, rate, out);
+    free(d);
+    return 0;
+}
+
+static int cmd_import(int argc, char **argv)
+{
+    const char *kind = argc > 1 ? argv[1] : "", *file = argc > 2 ? argv[2] : NULL;
+    char name[64], out[200];
+    if (!file) return fail("%s", "usage: a26 import sprite|playfield|logo|song <file> [--name n] [options]");
+    const char *base = strrchr(file, '/') ? strrchr(file, '/') + 1 : file;
+    snprintf(name, sizeof name, "%s", opt(argc, argv, "--name", base));
+    if (strchr(name, '.')) *strchr(name, '.') = 0;
+    for (char *p = name; *p; p++) if (!isalnum((unsigned char)*p)) *p = '_';
+    dir_make("assets");
+    snprintf(out, sizeof out, "assets/%s.json", name);
+    if (file_exists(out) && !flag(argc, argv, "--force")) return fail("%s exists (use --force to replace it)", out);
+    int r;
+    if (!strcmp(kind, "sprite"))
+        r = import_png_sprite(file, name, atoi(opt(argc, argv, "--frame-width", "0")), out, err, sizeof err);
+    else if (!strcmp(kind, "playfield"))
+        r = import_png_playfield(file, name, atoi(opt(argc, argv, "--row-height", "8")), flag(argc, argv, "--wide"), out, err, sizeof err);
+    else if (!strcmp(kind, "logo"))
+        r = import_png_logo(file, name, out, err, sizeof err);
+    else if (!strcmp(kind, "song"))
+        r = import_midi(file, name, atoi(opt(argc, argv, "--melody", "0")), atoi(opt(argc, argv, "--bass", "0")),
+                        strcmp(proj.standard, "PAL") ? 60 : 50, out, err, sizeof err);
+    else return fail("unknown import kind \"%s\" (sprite, playfield, logo, song)", kind);
+    if (r) return fail("%s", err);
+    printf("%s\n", out);
+    return 0;
+}
+
+int debug_session(const char *rom_path);
+
+static int cmd_debug(int argc, char **argv)
+{
+    char rom[256];
+    if (cmd_build(argc, argv)) return 1;
+    snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
+    return debug_session(rom);
+}
+
+static int usage(void)
+{
+    printf("VCS Studio %s - Atari 2600 development in C (CDFJ)  %s\n\n"
+           "usage: a26 <command> [options]\n\n"
+           "  new <name> [--template t] [--pal] [--no-avox]   create a project\n"
+           "            templates: blank, collect, shooter, platformer\n"
+           "  build                     build build/<name>.bin\n"
+           "  run [--emu] [--avox]      build and play (Stella, or the built-in player)\n"
+           "  check [--frames n]        scanlines, ARM budget, ROM/RAM map\n"
+           "  debug                     interactive debugger (breakpoints, RAM, display data)\n"
+           "  import sprite|playfield|logo f.png, import song f.mid   create an asset from a file\n"
+           "                         (playfield --wide: 40 columns, asymmetric)\n"
+           "  profile [--html f]        ARM instructions per function\n"
+           "  shot [file.png] [--frames n] [--joy UDLRFS]   screenshot\n"
+           "  flash [dir]               copy the ROM to a Harmony/PlusCart SD card\n"
+           "  watch                     rebuild when src/, assets/ or project.toml change\n"
+           "  assets                    compile assets/*.json into build/assets.c\n"
+           "  kernel eject              copy the 6507 kernel into the project to customize it\n"
+           "  voice file.wav [--rate n] preview a WAV as 4-bit digital speech\n"
+           "  doctor [--install]        check and install the toolchain\n"
+           "  version\n", A26_VERSION, A26_COPYRIGHT);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    path_prepend_self();
+    if (argc < 2) return usage();
+    const char *c = argv[1];
+    argc--; argv++;
+    if (!strcmp(c, "new")) return cmd_new(argc, argv);
+    if (!strcmp(c, "doctor")) return cmd_doctor(argc, argv);
+    if (!strcmp(c, "voice")) return cmd_voice(argc, argv);
+    if (!strcmp(c, "version") || !strcmp(c, "--version")) { printf("a26 %s %s\n", A26_VERSION, A26_COPYRIGHT); return 0; }
+    if (!strcmp(c, "help") || !strcmp(c, "--help") || !strcmp(c, "-h")) return usage();
+    if (load_project()) return 1;
+    if (!strcmp(c, "build")) return cmd_build(argc, argv);
+    if (!strcmp(c, "assets")) return build_assets();
+    if (!strcmp(c, "run")) return cmd_run(argc, argv);
+    if (!strcmp(c, "check")) return cmd_check(argc, argv);
+    if (!strcmp(c, "debug")) return cmd_debug(argc, argv);
+    if (!strcmp(c, "import")) return cmd_import(argc, argv);
+    if (!strcmp(c, "profile")) return cmd_profile(argc, argv);
+    if (!strcmp(c, "shot")) return cmd_shot(argc, argv);
+    if (!strcmp(c, "flash")) return cmd_flash(argc, argv);
+    if (!strcmp(c, "watch")) return cmd_watch(argc, argv);
+    if (!strcmp(c, "kernel")) return cmd_kernel(argc, argv);
+    fprintf(stderr, "a26: unknown command \"%s\"\n", c);
+    return usage(), 1;
+}

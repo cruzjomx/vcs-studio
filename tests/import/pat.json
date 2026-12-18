@@ -1,0 +1,4 @@
+{ "type": "song", "name": "pat", "volume": 8, "loop": true,
+  "patterns": { "A": { "melody": [["C5", 8], ["E5", 8]], "bass": [["C3", 16]] },
+                "B": { "melody": [["G5", 16]], "bass": [["G2", 16]] } },
+  "order": ["A", "A+2", "B", "A-12"] }

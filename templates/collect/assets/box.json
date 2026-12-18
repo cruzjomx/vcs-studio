@@ -1,0 +1,5 @@
+{
+  "type": "sprite", "name": "box",
+  "frames": [["..XXXX..", ".XXXXXX.", "XX.XX.XX", "XXXXXXXX", "XX.XX.XX", ".XXXXXX.", "..XXXX.."]],
+  "colors": ["0x2E", "0x2C", "0x2A", "0x28", "0x26", "0x24", "0x22"]
+}
