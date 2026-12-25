@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.1 - 2026-12-25
+
+- **Runtime reference** (docs/reference.md): every call, type and constant, made from the header; the tests check that it is up to date.
+- **Commands and options** (docs/commands.md): every option of `a26`, `a26-player` and `vcs-studio`, and the environment variables.
+- Tutorial 7: a boss with three phases, scenes and C together. The scene guide lists every field of the file with its default.
+- `vcs-studio --help`.
+
+Fixes:
+
+- Scenes with the 40-column playfield did not fit in 192 lines.
+- `EV_TICK` was sent once more in the frame in which a life was lost or the scene changed.
+- The programs of the package are stripped and do not carry the paths of the computer that built them.
+
 ## 2.3.0 - 2026-12-25
 
 Games for two, long levels, best scores, and a book and a video that start from zero.

@@ -1004,8 +1004,8 @@ static void hud(void)
 typedef struct { uint8_t score[3]; char name[3]; } best_t;      /* score: low byte first */
 typedef struct { uint8_t magic, sum; best_t e[RANKS]; } table_t;
 #define TABLE_MAGIC 0xA5
-_Static_assert(sizeof(table_t) == A26_TABLE_SIZE, "table_t");
-#define table (*(table_t *)(A26_DD + DD_a26_best))
+_Static_assert(sizeof(table_t) == 32, "the table takes half a page of the EEPROM");
+static table_t table;
 static uint8_t table_state;             /* 0 not read, 1 reading, 2 ready, 3 to be written */
 static uint8_t entry_rank, entry_pos, entry_wait;
 
@@ -1239,7 +1239,7 @@ void scene_run(void)
         move_shots();
         touches();
         if (!changed()) rules();
-        event(EV_TICK, 0, 0);
+        if (!changed()) event(EV_TICK, 0, 0);
         draw_actors(1);
         hud();
         return;

@@ -62,6 +62,7 @@ enum { STATE_SPLASH, STATE_MENU, STATE_GAME, STATE_GAME_OVER, STATE_USER };
 /* ------------------------------------------------------------------------ */
 /** @name Input (p = 0 left port, 1 right port)                             */
 /** @{ */
+/** Joystick p held to a side. */
 int joy_left(int p);
 int joy_right(int p);
 int joy_up(int p);
@@ -85,6 +86,7 @@ int difficulty(int p);
 /** @{ */
 /** NTSC color: hue 0..15, luminance 0..7. */
 #define COLOR(hue, lum) ((uint8_t)(((hue) << 4) | ((lum) << 1)))
+/** Color of the background and of the playfield. */
 void set_background(uint8_t color);
 void set_pf_color(uint8_t color);
 /** CTRLPF bits for pf_mode(). */
@@ -95,8 +97,9 @@ void pf_mode(int mode, int ball_size);
 /** PF0 for the whole frame (4 columns on each screen edge, bits 4..7). */
 void pf0_set(uint8_t bits);
 /** Playfield grid: 16 columns (left half; the right half repeats or
- *  mirrors it) by A26_ROWS lines. */
+ *  mirrors it) by A26_ROWS lines. It stays until it is changed. */
 void pf_clear(void);
+/** Turns one cell of the grid on or off, or reads it. */
 void pf_set(int col, int row);
 void pf_reset(int col, int row);
 int  pf_get(int col, int row);
@@ -113,14 +116,14 @@ void pf_scroll(int dy);
 void pf_rows40(int row, int n, const uint8_t bits[5]);
 /** Loads a 40-column map, 5 bytes per row (wide playfield assets). */
 void pf_load40(const uint8_t *map, int rows, int row_height, int y);
-/** Per-line colors (`line_colors = true`). Without the option they set the
- *  whole-screen colors. Header lines between bands keep the last color. */
 /** 1 when screen pixel (x 0..159, row y) is a playfield pixel, in the
  *  current mode (PF0, reflected or repeated right half, or 40 columns). */
 int pf_hit(int x, int y);
 /** 1 when any playfield pixel lies inside the box (checked every 4 pixels
  *  across and at the top, middle and bottom rows). */
 int pf_hit_box(int x, int y, int w, int h);
+/** Per-line colors (`line_colors = true`). Without the option they set the
+ *  whole-screen colors. Header lines between bands keep the last color. */
 void line_bg(int row, uint8_t color);
 void line_pf_color(int row, uint8_t color);
 void line_colors_fill(int row, int n, uint8_t bg, uint8_t pf);
@@ -155,6 +158,7 @@ int paddle_fire(int n);
 /** Keyboard controller (`controllers = "keypad"`): key 0..11 in the order
  *  1 2 3 4 5 6 7 8 9 * 0 #. */
 int keypad(int key);
+/** The key went down this frame. */
 int keypad_pressed(int key);
 /** First key held, or -1. */
 int keypad_get(void);
@@ -192,7 +196,7 @@ void score_print(int col, int y, uint32_t value, int digits, int scale);
 /** 48-pixel text line (Space Hive TEXT segment): up to 6 characters across
  *  the middle of the screen, using both players with three copies each.
  *  5 * scale lines tall; costs 4 more lines (header and trailer) and takes
- *  the band: sprites on those lines are not shown. Two per frame. */
+ *  the band: sprites on those lines are not shown. Three per frame. */
 int text48_draw(int y, const char *s, uint8_t color, int scale);
 /** The same with a number: `digits` digits (1..6) with leading zeros,
  *  centered. */
@@ -229,9 +233,12 @@ extern const uint8_t a26_notes[][2];
 extern const a26_sfx_frame *const a26_sfx[];
 extern const a26_song *const a26_songs[];
 
+/** Plays a sound effect: by id (SFX_NAME), or from a table of your own. */
 void sfx_play(int id);
 void sfx_play_data(const a26_sfx_frame *s);
+/** 1 while an effect plays. */
 int  sfx_busy(void);
+/** Plays a song: by id (SONG_NAME), or from data of your own. */
 void music_play(int song);
 void music_play_data(const a26_song *s);
 void music_stop(void);
@@ -275,6 +282,7 @@ extern const a26_sample *const a26_phrase_samples[];
 void speak(int id);
 /** Plays a sample now, replacing the one playing. */
 void voice_play(const a26_sample *s);
+/** 1 while a sample plays; stops it. */
 int  voice_busy(void);
 void voice_stop(void);
 /** @} */
@@ -288,6 +296,7 @@ void voice_stop(void);
 int  save_write(int offset, const void *src, int len);
 /** Starts reading len bytes into dst (filled when save_busy() drops). */
 int  save_read(int offset, void *dst, int len);
+/** 1 while a transfer is under way. */
 int  save_busy(void);
 /** 1 if the last transfer was acknowledged by an EEPROM. */
 int  save_ok(void);
@@ -301,12 +310,14 @@ int  hiscore_insert(uint32_t *table, int n, uint32_t score);
 /* ------------------------------------------------------------------------ */
 /** @name Utilities (no division inside the frame)                          */
 /** @{ */
+/** Random numbers: 0..255 and 0..65535. */
 uint8_t  rand8(void);
 uint16_t rand16(void);
 /** 16.16 fixed point. */
 typedef int32_t fx;
 #define FX(v)      ((fx)((v) * 65536))
 #define FX_INT(v)  ((int)((v) >> 16))
+/** a * b. */
 fx fx_mul(fx a, fx b);
 /** a / b for b in 1..255 through a reciprocal table. */
 fx fx_div8(fx a, int b);
@@ -449,6 +460,7 @@ void scene_play(int id);
 /** Runs the current scene one frame: call it from on_vblank(). Starts the
  *  first scene if none was started. */
 void scene_run(void);
+/** Scene being played (SCENE_NAME), -1 before the first one. */
 int scene_now(void);
 /** Score and lives of the game in progress. */
 uint32_t scene_score(void);
@@ -469,13 +481,15 @@ int scene_time(void);
 /** Ends the scene as won (next scene) or lost (one life). */
 void scene_win(void);
 void scene_lose(void);
-/** Live actors, for game code. */
+/** Places of the actor list in use; the dead ones count too. */
 int actor_count(void);
+/** Actor i, 0 to actor_count() - 1; it may be dead (alive == 0). */
 a26_actor *actor_get(int i);
 /** First live actor placed from definition def (ACTOR_<SCENE>_<NAME>), or NULL. */
 a26_actor *actor_of(int def);
 /** Adds an actor of definition def at (x, y); returns it or NULL. */
 a26_actor *actor_spawn(int def, int x, int y);
+/** Removes an actor. */
 void actor_kill(a26_actor *a);
 /** Called on every scene event; return nonzero to skip what the engine
  *  would do (score, sound, losing a life...). a and b may be NULL. */

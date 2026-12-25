@@ -6,6 +6,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+if command -v python3 > /dev/null; then "$ROOT/packaging/make-reference.py" --check; fi
 A26="$ROOT/bin/a26"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -110,6 +111,19 @@ build_scene "--scene up"
 build_scene "--scene follow"
 "$TMP/emu_test" "$R" --frames 100 --input 10 34 U - --input 34 45 R - --input 45 90 U - --pixel 122 119 0x1E --pixel 122 109 0x0E
 
+# 40 columns: a level that goes down by itself, 262 lines and the end reached
+cp -r "$ROOT/tests/wide" "$TMP/wide"
+(cd "$TMP/wide" && "$A26" check --frames 600 2> /dev/null | grep -q "262..262")
+(cd "$TMP/wide" && "$A26" build --scene down > /dev/null 2>&1)
+"$TMP/emu_test" "$TMP/wide/build/widetest.bin" --frames 160 --pixel 78 95 0x1E --pixel 30 79 0x0E --pixel 150 79 0x0E
+"$TMP/emu_test" "$TMP/wide/build/widetest.bin" --frames 400 --pixel 80 95 0x1E
+# the boss of tutorial 7: its code, taken from the page
+(cd "$TMP" && "$A26" make siege --game hunt --levels 1 > /dev/null)
+cp "$ROOT/tests/boss/boss.json" "$TMP/siege/assets/"
+(cd "$TMP/siege" && "$A26" library add sprite skull > /dev/null && sed -i 's/"start": true,/"start": true, "next": "boss",/' assets/level1.json)
+awk '/^```c/ {on=1; next} /^```/ {on=0} on' "$ROOT/docs/tutorials/07-boss.md" > "$TMP/siege/src/game.c"
+(cd "$TMP/siege" && "$A26" check --scene boss --frames 900 | grep -q "262..262")
+
 # the game maker: every kind of game, first and last level, up to the .bin
 for g in maze invaders platform catch hunt survive river climb duel crossing; do
     (cd "$TMP" && "$A26" make "mk_$g" --game "$g" --levels 5 --difficulty hard --out "mk_$g.bin" > /dev/null)
@@ -140,6 +154,7 @@ SDL_VIDEODRIVER=dummy "$ROOT/bin/a26-player" "$TMP/mk_maze" --frames 30 --screen
 test -s "$TMP/play.ppm"
 "$ROOT/bin/a26-player" "$TMP/mk_catch.bin" --frames 30 | grep -q "262 lines"
 "$ROOT/bin/a26-player" "$TMP/mk_pal" --frames 30 | grep -q "312 lines"
+(cd "$TMP/mk_pal" && PATH="$ROOT/bin:$PATH" "$A26" play --mute --frames 30 | grep -q "312 lines")
 if "$ROOT/bin/a26-player" "$TMP/mk.log" --frames 1 > /dev/null 2>&1; then exit 1; fi
 echo "game maker, rules and player: ok"
 

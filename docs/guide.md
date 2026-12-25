@@ -58,11 +58,11 @@ you how much of it your game uses.
 ### The package (Debian, Ubuntu, Linux Mint)
 
 1. Open the [releases page](https://github.com/cruzjomx/vcs-studio/releases)
-   and download `vcs-studio_2.3.0_amd64.deb`.
+   and download `vcs-studio_2.3.1_amd64.deb`.
 2. Open a terminal in the folder where it was saved and type:
 
    ```
-   sudo apt install ./vcs-studio_2.3.0_amd64.deb
+   sudo apt install ./vcs-studio_2.3.1_amd64.deb
    ```
 
    The `./` matters: it tells `apt` that this is a file. `apt` also installs
@@ -297,7 +297,8 @@ roads. *Seed* changes the ones made at random.
 
 To draw left and right differently, choose *40 columns* and, in *Project
 settings*, the asymmetric playfield. It costs something: no missiles (so no
-shots).
+shots), and short marks at the height of the sprites where the two halves
+differ.
 
 ### Sounds and music
 
@@ -586,7 +587,8 @@ int on_scene_event(int event, a26_actor *a, a26_actor *b)
 ```
 
 The [scene guide](rad.md#your-own-rules-in-c-on_scene_event) has every event
-and call.
+and call, and [a boss with three phases](tutorials/07-boss.md) uses them step by
+step.
 
 ---
 
@@ -625,7 +627,8 @@ new build.
 
 ## 12. The same, from a terminal
 
-Everything has a command. Some people never open the window.
+Everything has a command. Some people never open the window. These are the ones for
+every day; [commands and options](commands.md) has them all.
 
 ```
 a26 make caves --game maze --hero cat --enemy bat --levels 4 --out caves.bin
@@ -718,6 +721,7 @@ TV, in the voice of the recording, roughly. About 3 KB per second. The
 | the hero cannot move | it starts inside a wall | drag it to a free place |
 | a shot does not appear | the project uses 40 columns, or its missiles are off | 16 columns, missiles on |
 | three shots instead of one | a shot at the height of a row of copies is copied too; the console does that | it lasts a few lines |
+| short marks at the height of the sprites, with 40 columns | the console has no time to change both halves on the lines where a sprite begins | make both halves equal there, or use 16 columns |
 | marks at the left edge | known: lines where sprites are placed do not blank the first 8 pixels | a black background hides them |
 | the picture rolls | not 262 lines, or an NTSC game on a PAL TV | *Check*, *TV standard* |
 | fine in the emulator, jumps on the console | the ARM runs out of time | *Check*, and stay under 100% |
@@ -811,7 +815,7 @@ P pause, Tab fast, F11 full screen, F12 picture, Esc leaves.
 
 ---
 
-Next: [scenes in depth](rad.md), [recipes](cookbook.md), or the
-[manual](manual.md).
+Next: [scenes in depth](rad.md), [recipes](cookbook.md), the
+[reference of the runtime](reference.md) or the [manual](manual.md).
 
 (c) 2026 JCV Games

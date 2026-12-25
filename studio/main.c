@@ -809,6 +809,15 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--select") && i + 1 < argc) select = argv[++i];
         else if (!strcmp(argv[i], "--debug")) { void player_debug(int); player_debug(1); }
+        else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+            printf("usage: vcs-studio [project folder] [options]\n"
+                   "  --select name         opens on that asset, on src/file.c, or on \"settings\"\n"
+                   "  --play game.bin       plays a ROM\n"
+                   "  --debug               with the debug panel of the player open\n"
+                   "  --screenshot f.bmp    draws the window to a file and leaves\n"
+                   "  --version\n");
+            return 0;
+        }
         else if (!strcmp(argv[i], "--version")) { printf("vcs-studio %s %s\n", A26_VERSION, A26_COPYRIGHT); return 0; }
         else snprintf(project_dir, sizeof project_dir, "%s", argv[i]);
     }

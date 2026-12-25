@@ -414,11 +414,16 @@ static int cmd_run(int argc, char **argv)
 /* a26 play [file.bin]: build and play in the built-in emulator, or play a ROM */
 static int cmd_play(int argc, char **argv)
 {
-    char rom[256];
-    if (argc > 1 && argv[1][0] != '-') return run_cmd("a26-player '%s'", argv[1]);
-    if (cmd_build(argc, argv)) return 1;
+    char rom[256], opts[512] = "";
+    int file = argc > 1 && argv[1][0] != '-';
+    for (int i = file ? 2 : 1; i < argc; i++) {         /* the rest is for the player */
+        if (strchr(argv[i], '\'')) return fail("%s", "a quote in an option");
+        snprintf(opts + strlen(opts), sizeof opts - strlen(opts), " '%s'", argv[i]);
+    }
+    if (file) return run_cmd("a26-player '%s'%s", argv[1], opts);
+    if (cmd_build(1, argv)) return 1;
     snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
-    return run_cmd("a26-player '%s'", rom);
+    return run_cmd("a26-player '%s'%s", rom, opts);
 }
 
 /* a26 export [file.bin]: build and leave the cartridge where it is wanted */

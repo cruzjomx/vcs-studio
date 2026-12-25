@@ -70,9 +70,6 @@ display unsigned char a26_actors[A26_ACTORS_SIZE];            /* scene engine */
 #ifdef A26_SCROLLS
 display unsigned char a26_clips[A26_CLIPS_SIZE];              /* sprites cut at the edges */
 #endif
-#ifdef A26_SAVES_SCORES
-display unsigned char a26_best[A26_TABLE_SIZE];               /* best scores */
-#endif
 #endif
 display unsigned char a26_user[A26_USER_DISPLAY];
 

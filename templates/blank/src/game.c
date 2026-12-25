@@ -1,6 +1,9 @@
 /*
  * game.c - blank template: a ship you can move and fire.
  * Start here: on_init() runs once, on_vblank() every frame.
+ *
+ * (c) 2026 JCV Games
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "assets.h"
 

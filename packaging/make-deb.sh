@@ -10,6 +10,7 @@ ARCH=$(dpkg --print-architecture)
 PKG="$ROOT/dist/vcs-studio_${VER}_${ARCH}"
 rm -rf "$PKG"
 make -C "$ROOT" install DESTDIR="$PKG" PREFIX=/usr > /dev/null
+strip "$PKG"/usr/bin/*
 mkdir -p "$PKG/DEBIAN"
 cat > "$PKG/DEBIAN/control" <<CTRL
 Package: vcs-studio

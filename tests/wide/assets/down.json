@@ -1,0 +1,5 @@
+{"type": "scene", "background": "0x80", "hud": false, "top": 20, "bottom": 180, "name": "down", "title": "DOWN", "start": true, "playfield": "wide", "scroll": "down", "scroll_speed": 24, "win": "reach_end",
+  "actors": [
+    {"name": "hero", "sprite": "dot", "behavior": "player", "role": "hero", "x": 76, "y": 30, "color": "0x1E", "speed": 2},
+    {"name": "e", "sprite": "dot", "behavior": "patrol_h", "role": "enemy", "x": 70, "y": 300, "color": "0x44"}
+  ] }

@@ -10,7 +10,7 @@
 PREFIX   ?= /usr/local
 CC       ?= cc
 CFLAGS   ?= -O2 -g
-CFLAGS   += -std=c11 -Wall -Wextra
+CFLAGS   += -std=c11 -Wall -Wextra -ffile-prefix-map=$(CURDIR)=.
 SHARE    := $(DESTDIR)$(PREFIX)/share/vcs-studio
 CC2600_DIR ?= third_party/cc2600
 
@@ -48,7 +48,7 @@ bin/vcs-studio: $(STUDIO_SRC) studio/*.h a26/*.h emu/libemu.a
 bin/cc2600: $(wildcard $(CC2600_DIR)/src/*.rs) $(wildcard $(CC2600_DIR)/Cargo.*)
 	@mkdir -p bin
 	@if [ -f $(CC2600_DIR)/Cargo.toml ] && command -v cargo > /dev/null; then \
-	    RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --quiet --target-dir bin/cargo \
+	    RUSTFLAGS="-C target-feature=+crt-static -C strip=symbols --remap-path-prefix=$(CURDIR)=. --remap-path-prefix=$${CARGO_HOME:-$$HOME/.cargo}=cargo" cargo build --release --quiet --target-dir bin/cargo \
 	        --target $$(rustc -vV | sed -n 's/^host: //p') --manifest-path $(CC2600_DIR)/Cargo.toml && \
 	    install -m 755 bin/cargo/$$(rustc -vV | sed -n 's/^host: //p')/release/cc2600 $@; \
 	else echo "cc2600: no cargo or no submodule, using the one in the PATH"; fi
@@ -59,7 +59,7 @@ install: all
 	if [ -x bin/cc2600 ]; then install -m 755 bin/cc2600 $(DESTDIR)$(PREFIX)/bin/; fi
 	cp -r sdk templates docs $(SHARE)/
 	if command -v pandoc > /dev/null; then packaging/make-docs.sh $(SHARE)/docs/html; else echo "no pandoc: the guide is installed as text (.md)"; fi
-	rm -rf $(SHARE)/sdk/driver/private
+	rm -rf $(SHARE)/sdk/driver/private $(SHARE)/docs/api
 	if [ -d $(CC2600_DIR)/headers ]; then install -d $(SHARE)/cc2600 && cp -r $(CC2600_DIR)/headers $(SHARE)/cc2600/; fi
 	install -Dm 644 packaging/vcs-studio.desktop $(DESTDIR)$(PREFIX)/share/applications/vcs-studio.desktop
 	install -Dm 644 packaging/a26-player.desktop $(DESTDIR)$(PREFIX)/share/applications/a26-player.desktop
@@ -74,6 +74,9 @@ test: bin/a26 bin/a26-player
 docs:
 	doxygen docs/Doxyfile
 
+reference:
+	packaging/make-reference.py
+
 html:
 	packaging/make-docs.sh dist/html
 
@@ -86,4 +89,4 @@ deb: all
 clean:
 	rm -rf bin emu/*.o emu/libemu.a dist
 
-.PHONY: all install uninstall test docs html deb appimage clean
+.PHONY: all install uninstall test docs reference html deb appimage clean

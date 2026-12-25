@@ -109,7 +109,7 @@ int config_write(const char *path, const a26_project *p)
     char scenes[256] = "";
     if (sf) snprintf(scenes, sizeof scenes, "#define A26_HAS_SCENES 1\n#define A26_ACTORS_SIZE 434\n%s%s",
                      sf & SCENES_SCROLL ? "#define A26_SCROLLS 1\n#define A26_CLIPS_SIZE 83\n" : "",
-                     sf & SCENES_SAVE ? "#define A26_SAVES_SCORES 1\n#define A26_TABLE_SIZE 32\n" : "");
+                     sf & SCENES_SAVE ? "#define A26_SAVES_SCORES 1\n" : "");
     if (driver_resolve(p->driver, p->driver_file, drv, sizeof drv, derr, sizeof derr)) {
         fprintf(stderr, "a26: %s\n", derr);
         return -1;
@@ -144,6 +144,7 @@ int config_write(const char *path, const a26_project *p)
         "#define A26_MISSILES %d\n#define A26_LINE_COLORS %d\n#define A26_ASYM %d\n"
         "#define A26_PADDLES %d\n#define A26_PAD_ON %d\n#define A26_KEYPAD %d\n#define A26_VBLANK_ON %d\n"
         "#define A26_GRID_ROWS %d\n"
+        "#define A26_TEXT48_LINES %d\n"
         "#define A26_AVOX %d\n#define A26_SPEECH_QUEUE %d\n#define A26_USER_DISPLAY %d\n"
         "#define A26_MAX_SPRITES %d\n#define A26_SAVE_BASE 0x%04X\n"
         "#define A26_DRIVER_OPEN %d\n#define A26_EXTRA_RAM 0x%08Xu\n#define A26_EXTRA_SIZE %u\n"
@@ -151,6 +152,7 @@ int config_write(const char *path, const a26_project *p)
         "#define CDFJ_ARM_BIN \"build/arm.bin\"\n#endif\n",
         A26_COPYRIGHT, p->name, pal, lines, lines - 1, vb, os, ktim1, ktim2,
         m, col, asym, pad, pad != 0, key, pad ? 0x82 : 2, lines / 2 + 1,
+        sf && !has_code() ? 30 : 48,            /* the scene engine draws three large words at most */
         p->avox || (sf & SCENES_SAVE) ? 1 : 0, p->avox ? 128 : 8, sf && !has_code() ? 0 : p->user_display, p->max_sprites < 1 ? 1 : p->max_sprites > 48 ? 48 : p->max_sprites,
         p->save_base, di.open, di.extra_ram, di.extra_size,
         scenes, drv);

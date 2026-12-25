@@ -104,6 +104,6 @@
 #define A26_DS_PF0R        14
 #define A26_DS_PF1R        15
 #define A26_DS_PF2R        16
-#define A26_TEXT48_LINES   48      /* 48-pixel text/logo lines per frame */
+/* A26_TEXT48_LINES (48-pixel text/logo lines per frame) is in a26_config.h */
 
 #endif

@@ -27,13 +27,16 @@ One line per decision, with the reason.
 - The `.bss.*` sections are listed in the linker script so `-fdata-sections` variables are cleared by the booter.
 - Asset files are JSON with one sprite row per string, so diffs stay readable.
 - The editor uses microui on SDL2 with SDL_ttf: pure C, small, no toolkit to install beyond SDL.
-- Source code is edited in the user's editor (`$VISUAL`/`$EDITOR`), with clickable build errors in Studio, instead of an embedded text editor.
 - The built-in player and the tools share one emulator (`emu/`), so what `a26 check` measures is what the player shows.
 - `a26 debug` is a line-oriented debugger reading stdin: scriptable, works over SSH, and shares the emulator with the Studio player's debug panel.
 - The code editor is built into Studio (microui widget) with completion from `sdk/arm/a26.h` and `build/assets.h`; an external editor stays one click away.
 - PNG decoding uses stb_image (public domain/MIT), MIDI parsing is a small in-house reader: no new runtime dependencies.
 - Songs with patterns are expanded by the asset compiler; the runtime plays flat sequences as before.
 - Studio finds `a26` and `cc2600` next to its own binary first (AppImage, custom prefixes).
+- The camera of a scrolling level redraws the arena from the map instead of moving the playfield in place: the cost is the same in every frame that moves, and any position can be reached at once. Actors live in map lines, so a level is edited and tested in one set of coordinates.
+- Frame timers are chosen by their distance to a line edge: a sum with the right length can still end a few cycles from an edge, where one branch more in a game adds a line.
+- Games made only of scenes reserve 30 text lines instead of 48 (the engine draws three large words at most): that is what lets 40 columns and scrolling fit in 192 lines.
+- Below a row of copies the runtime starts an empty band when a missile flies there: the copies of NUSIZ also copy the missile.
 - The SDK is GPL-3.0-or-later, the license of cc2600 and of the Space Hive emulator core it builds on.
 
 - Band records are read at the start of a fresh line (the body loop ends with WSYNC). Reading them in the tail of the last body line made the line count depend on the body length, which the options now vary from 46 to 71 cycles.

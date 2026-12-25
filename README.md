@@ -84,7 +84,7 @@ toolchain and Rust (for cc2600). On Debian/Ubuntu:
 
 ```
 sudo apt install build-essential libsdl2-dev libsdl2-ttf-dev libunicorn-dev \
-                 gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core stella
+                 gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core pandoc cargo stella
 git clone --recursive https://github.com/cruzjomx/vcs-studio
 cd vcs-studio
 make && sudo make install     # also builds cc2600, the 6507 compiler and assembler
@@ -117,6 +117,7 @@ then read the [manual](docs/manual.md).
 
 ## Documentation
 
+- [The complete guide](docs/guide.md) and the [video tutorial](docs/video.md)
 - [The built-in emulator](docs/player.md)
 - [A game without code](docs/no-code.md)
 - [Quick start](docs/quickstart.md)
@@ -126,6 +127,8 @@ then read the [manual](docs/manual.md).
 - [CDFJ drivers](docs/drivers.md)
 - [Contributing](CONTRIBUTING.md)
 - [Manual](docs/manual.md): pipeline, memory map, kernel, runtime API, tools
+- [Runtime reference](docs/reference.md): every call, type and constant
+- [Commands and options](docs/commands.md)
 - [Asset formats](docs/assets.md)
 - [Architecture](docs/architecture.md)
 - [Space Hive case study](docs/case-study-space-hive.md)
@@ -135,7 +138,8 @@ then read the [manual](docs/manual.md).
   [sound and music](docs/tutorials/03-sound-and-music.md) ·
   [AtariVox speech](docs/tutorials/04-atarivox-speech.md) ·
   [high scores](docs/tutorials/05-high-scores.md) ·
-  [ARM budget](docs/tutorials/06-arm-budget.md)
+  [ARM budget](docs/tutorials/06-arm-budget.md) ·
+  [a boss with phases](docs/tutorials/07-boss.md)
 - API reference: `make docs` (Doxygen, output in `docs/api/`)
 
 ## Testing

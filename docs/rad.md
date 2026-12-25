@@ -247,6 +247,38 @@ The editor writes `assets/<name>.json`; you can write it by hand too:
 }
 ```
 
+Everything but `type`, `name` and `actors` has a default:
+
+| In the scene | Meaning | Default |
+|---|---|---|
+| `title` | up to six characters | the name |
+| `start` | the game starts here | the first file, by name |
+| `background`, `pf_color` | colors | black, white |
+| `playfield`, `pf_y` | the map and its first line | none, 0 |
+| `pf_mode` | right half: `reflect` or `repeat` | `reflect` |
+| `pf0` | the columns at both edges of the screen, bits 4 to 7 (`"0xF0"`: all) | none |
+| `walls` | the playfield stops the actors | yes, if there is one |
+| `top`, `bottom`, `left`, `right` | the arena | 12, 12 lines above the end, 8, 152 |
+| `lives` | at the start of the game | 3 |
+| `win`, `win_score`, `time` | how it is won; points; seconds | `none`, 100, no limit |
+| `hud` | the line with the score, and the lives | yes |
+| `next`, `music`, `sfx` | next scene, song, sounds | none |
+| `players`, `scroll`, `scroll_speed`, `save_scores` | see above | `one`, `none`, 8, no |
+
+| In an actor | Meaning | Default |
+|---|---|---|
+| `sprite` | its drawing (required) | |
+| `name` | for the rules and for C | none |
+| `behavior`, `role` | how it moves, what it is | `static`; `hero` if the joystick moves it, else `enemy` |
+| `x`, `y` | place | 76, the middle |
+| `count`, `sx`, `sy` | copies, and the step between them | 1, 16, 0 |
+| `speed` | 1 to 8 | 1 |
+| `shoot`, `fire_rate` | `up`, `down`, `facing`, `aimed`; chance per frame out of 256 (enemies) | `none`, 4 |
+| `points` | what it is worth | 10 an item, 50 an enemy |
+| `hits` | shots it takes | 1 |
+| `color` | one color for all of it | the ones of the sprite |
+| `respawn`, `animate`, `walls` | comes back; uses its frames; stops at walls | no, no, as the scene |
+
 Mistakes are reported by name when you build, for instance
 `scene level1, actor 3 (guards): no sprite named "ghost" (sprites: gem, guard, hero)`.
 
@@ -256,8 +288,10 @@ Mistakes are reported by name when you build, for instance
 - More than `max_sprites` sprites on screen flicker (project settings).
 - Equal actors on the same line 16, 32 or 64 pixels apart are drawn as
   copies of one sprite: a row of six takes two sprites and does not flicker.
-- The engine takes 434 bytes of display data, 83 more in games that scroll and
-  32 with best scores; with PAL use 214 visible lines.
+- The engine takes 434 bytes of display data, 83 more in games that scroll; with
+  PAL use 214 visible lines. With 40 columns a game without code fits in 192
+  lines, also in PAL; with code it needs `user_display = 0` and about ten lines
+  less.
 - Playfields of up to 128 rows in the editor, 255 in a file.
 - Scrolling is vertical only: sideways the playfield moves four pixels at a time.
 - The score line takes one of the three 48-pixel text bands; the title

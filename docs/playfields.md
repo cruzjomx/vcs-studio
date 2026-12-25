@@ -62,7 +62,9 @@ settings) has 40 independent columns, so the two halves can differ
 (breakout bricks, maps). It needs the cycles of the missiles, so a game
 with it uses sprites for bullets and balls. Its columns 0 and 1 are under
 the black bar that the hardware draws at the left edge when objects move,
-so the templates start at column 1 or 2.
+so the templates start at column 1 or 2. On the lines where a sprite begins
+the left half shows the pattern of the right one for three lines; it is only
+seen where the halves differ.
 
 Rows are scanlines. The templates use rows of 4 or 8 lines so a row of
 the editor matches a sprite's size; corridors in `maze` are 12 pixels

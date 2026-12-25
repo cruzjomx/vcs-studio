@@ -1,0 +1,12 @@
+{
+  "type": "scene", "name": "boss", "title": "BOSS",
+  "background": "0x00", "pf_color": "0x44",
+  "top": 14, "bottom": 176, "left": 8, "right": 152,
+  "lives": 4, "win": "destroy_all",
+  "sfx": { "shoot": "shoot", "hit": "hit", "die": "die", "win": "win", "start": "start" },
+  "actors": [
+    { "name": "hero", "sprite": "hero", "behavior": "player", "role": "hero", "x": 76, "y": 150, "speed": 2, "shoot": "up", "animate": true },
+    { "name": "boss", "sprite": "skull", "behavior": "patrol_h", "role": "enemy", "x": 40, "y": 30, "speed": 1, "hits": 12, "points": 500, "shoot": "aimed", "fire_rate": 4 },
+    { "name": "bat", "sprite": "enemy", "behavior": "chase", "role": "enemy", "x": 76, "y": 20, "speed": 1, "points": 25, "animate": true }
+  ]
+}

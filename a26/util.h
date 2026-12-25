@@ -69,7 +69,7 @@ int docs_open(const char *what, char *path, size_t n);
  /* $CC2600_HEADERS or the install prefix */
 int write_png(const char *path, const unsigned char *rgb, int w, int h);
 
-#define A26_VERSION "2.3.0"
+#define A26_VERSION "2.3.1"
 #define A26_COPYRIGHT "(c) 2026 JCV Games"
 
 #endif

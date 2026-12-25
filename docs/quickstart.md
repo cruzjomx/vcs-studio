@@ -9,7 +9,7 @@ the timing and the memory map.
 On Debian or Ubuntu, from the [releases page](https://github.com/cruzjomx/vcs-studio/releases):
 
 ```
-sudo apt install ./vcs-studio_2.3.0_amd64.deb stella
+sudo apt install ./vcs-studio_2.3.1_amd64.deb stella
 a26 doctor                 # checks that everything is there
 ```
 
