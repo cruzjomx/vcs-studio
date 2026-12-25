@@ -208,7 +208,7 @@ static int make_platform(ctx *c)
         while (from < 16 && !((rows[r] >> (15 - from)) & 1)) from++;
         int x = 16 + from * 4 + 10, y = 16 + r * 8;       /* middle of the ledge */
         char nm[24];
-        for (int side = 0; side < 2 && items < 10; side++) {
+        for (int side = 0; side < 2 && items < 10 - 2 * c->o->two; side++) {
             snprintf(nm, sizeof nm, "item%d", ++items);
             actor(c, nm, "item", "static", "item", side ? 152 - x : x, y - c->ih, 1, "");
         }
@@ -295,45 +295,44 @@ static int make_crossing(ctx *c)
 }
 
 /* A map drawn here: rows of 16 columns, mirrored on the right half */
-static int map(ctx *c, const char *name, const uint64_t *rows, int n)
+static int map(ctx *c, const char *name, const uint64_t *rows, int n, int row_height)
 {
     char path[1400];
     snprintf(path, sizeof path, "%s/assets/%s.json", c->dir, name);
-    return pft_write_json(path, name, 0, rows, n, 8);
+    return pft_write_json(path, name, 0, rows, n, row_height);
 }
 
 static int make_river(ctx *c)
 {
     uint64_t rows[64];
-    int n = 48 + 4 * c->level, bank = 2, top = 14, bottom = c->rows - 14, enemies = 0, items = 0;
-    if (n > 64) n = 64;
+    int n = 48 + 4 * c->level, bank = 2, enemies = 0, items = 0;       /* rows of 16 lines: four to six screens */
     char pf[24], nm[24], ex[128];
     snprintf(pf, sizeof pf, "river%d", c->level + 1);
     /* the banks move in and out; now and then an island in the middle */
     for (int r = n - 1; r >= 0; r--) {
-        if (r > n - 24) bank = 2;
-        else if (r % 3 == 0) { bank += rnd(3) - 1; if (bank < 1) bank = 1; if (bank > 5) bank = 5; }
+        if (r > n - 12) bank = 2;
+        else if (r & 1) { bank += rnd(3) - 1; if (bank < 1) bank = 1; if (bank > 5) bank = 5; }
         rows[r] = 0xFFFF & ~(0xFFFFu >> bank);
-        if (r < n - 26 && r % 14 < 3 && bank < 5) rows[r] |= 0x3;
+        if (r < n - 14 && r % 9 == 0 && bank < 5) rows[r] |= 0x3;
     }
-    if (map(c, pf, rows, n)) return -1;
-    scene_head(c, "reach_end", top, bottom, 16, 144, pf, 0);
-    fprintf(c->f, "  \"pf0\": \"0xC0\",\n  \"scroll\": \"up\",\n  \"scroll_speed\": %d,\n", 5 + 2 * c->hard);
-    actor(c, "hero", "hero", "player", "hero", 72, n * 8 - 30, 1 + (c->o->difficulty < 2), ", \"shoot\": \"up\"");
-    int step = 5 - (c->hard > 2);
-    for (int r = n - 26; r > 2 && c->nact < 22; r -= step) {
-        int free = 0;                   /* columns of water at this height */
-        while (free < 16 && ((rows[r] | rows[r + 1]) >> (15 - free) & 1)) free++;
-        int x0 = 16 + free * 4 + 2;
-        if (enemies % 4 == 3 && items < 6) {
+    if (map(c, pf, rows, n, 16)) return -1;
+    scene_head(c, "reach_end", 14, c->rows - 14, 16, 144, pf, 0);
+    fprintf(c->f, "  \"pf0\": \"0xC0\",\n  \"scroll\": \"up\",\n  \"scroll_speed\": %d,\n", 6 + 2 * c->hard);
+    actor(c, "hero", "hero", "player", "hero", 72, n * 16 - 30, 1 + (c->o->difficulty < 2), ", \"shoot\": \"up\"");
+    int start = n * 16 - 210, step = start / (21 - c->o->two);
+    if (step < 46) step = 46;           /* the ARM has about four of them per screen */
+    for (int y = start; y > 16 && c->nact < 24; y -= step) {
+        int r = y / 16, free = 0;       /* columns of land at this height */
+        while (free < 14 && ((rows[r] | rows[r + 1]) >> (15 - free) & 1)) free++;
+        int left = 16 + free * 4 + 4, x = rnd(2) ? left : 152 - left;
+        if (++enemies % 4 == 0) {
             snprintf(nm, sizeof nm, "item%d", ++items);
-            actor(c, nm, "item", "static", "item", rnd(2) ? x0 + 4 : 160 - x0 - 12, r * 8, 1, ", \"points\": 50");
-            enemies++;
+            actor(c, nm, "item", "static", "item", x, y, 1, ", \"points\": 50");
             continue;
         }
-        snprintf(nm, sizeof nm, "enemy%d", ++enemies);
+        snprintf(nm, sizeof nm, "enemy%d", enemies - items);
         snprintf(ex, sizeof ex, ", \"points\": 25%s", c->hard > 1 && enemies % 3 == 0 ? ", \"shoot\": \"down\", \"fire_rate\": 3" : "");
-        actor(c, nm, "enemy", "patrol_h", "enemy", enemies & 1 ? x0 + 4 : 160 - x0 - 12, r * 8, 1, ex);
+        actor(c, nm, "enemy", "patrol_h", "enemy", x, y, 1, ex);
     }
     return 0;
 }
@@ -346,14 +345,15 @@ static int make_climb(ctx *c)
     char pf[24], nm[24];
     snprintf(pf, sizeof pf, "tower%d", c->level + 1);
     /* ledges three rows apart, at the sides and in the middle by turns */
-    for (int r = n - 3; r > 3; r -= 3, k++) rows[r] = k & 1 ? 0x07FFu >> rnd(2) : 0xFFFF & ~(0xFFFFu >> (8 + rnd(2)));
-    if (map(c, pf, rows, n)) return -1;
+    for (int r = n - 4; r > 3; r -= 3, k++) rows[r] = k & 1 ? 0x07FFu >> rnd(2) : 0xFFFF & ~(0xFFFFu >> (8 + rnd(2)));
+    rows[n - 1] = 0xFFFF;               /* the ground */
+    if (map(c, pf, rows, n, 8)) return -1;
     scene_head(c, "goal", 14, c->rows - 14, 16, 144, pf, 0);
     fprintf(c->f, "  \"scroll\": \"follow\",\n");
-    actor(c, "hero", "hero", "platform", "hero", 24, n * 8 - c->hh, 1 + (c->o->difficulty < 2), "");
+    actor(c, "hero", "hero", "platform", "hero", 24, (n - 1) * 8 - c->hh, 1 + (c->o->difficulty < 2), "");
     int last = 0;
     k = 0;
-    for (int r = n - 3; r > 3; r -= 3, k++) {
+    for (int r = n - 4; r > 3; r -= 3, k++) {
         int middle = k & 1, side = rnd(2);
         last = r;
         if (k && k % 2 == 0 && items < 8) {

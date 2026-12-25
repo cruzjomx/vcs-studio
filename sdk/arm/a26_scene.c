@@ -601,7 +601,7 @@ static void march(void)
         if (a->y + a->h > low) low = a->y + a->h;
         s = a->speed;
     }
-    if (!n) return;
+    if (!n) { march_timer = 30; return; }        /* nobody marches: look again later */
     march_timer = (uint8_t)clampi((n >> 1) + 2 - s, 0, 12);
     int dx = march_dx * (1 + (s > 2)), dy = 0;
     if (lo + dx < sc->left || hi + dx > sc->right) { march_dx = (int8_t)-march_dx; dx = 0; dy = 4; }
@@ -723,10 +723,19 @@ static void move_shots(void)
     }
 }
 
-/* ---- touches ----------------------------------------------------------------- */
-static int shot_hits(int k, const a26_actor *a)
+/* Actors far from the screen wait for it (heroes never are). */
+static int16_t awake_top, awake_bottom;
+static void wake(void)
 {
-    return shots[k].on && collide(shots[k].x, shots[k].y, 1, 4, a->x, a->y, a->w, a->h);
+    awake_top = (int16_t)(sc->scroll ? cam - 24 : -0x7000);
+    awake_bottom = (int16_t)(sc->scroll ? cam + view_h() + 8 : 0x7000);
+}
+static inline int asleep(const a26_actor *a) { return a->y < awake_top || a->y > awake_bottom; }
+
+/* ---- touches ----------------------------------------------------------------- */
+static inline int shot_hits(int k, const a26_actor *a)
+{
+    return shots[k].on && shots[k].y < a->y + a->h && shots[k].y + 4 > a->y && collide(shots[k].x, shots[k].y, 1, 4, a->x, a->y, a->w, a->h);
 }
 
 /* Player p (h) against actor a; returns 1 when the scene changed. */
@@ -768,7 +777,7 @@ static void touches(void)
     for (int p = 0; p < 2; p++) h[p] = hero[p] >= 0 && live[hero[p]].alive ? &live[hero[p]] : 0;
     for (int i = 0; i < nact; i++) {
         a26_actor *a = &live[i];
-        if (!a->alive || is_hero(a)) continue;
+        if (!a->alive || asleep(a) || is_hero(a)) continue;
         if (a->role == R_ENEMY && (shots[0].on || shots[4].on)) {
             int k = shot_hits(0, a) ? 0 : shot_hits(4, a) ? 4 : -1;
             if (k >= 0) {
@@ -807,7 +816,7 @@ static void touches(void)
 static void rules(void)
 {
     int items = 0, enemies = 0;
-    for (int i = 0; i < nact; i++) {
+    for (int i = 0; i < nact && (sc->win == WIN_COLLECT_ALL || sc->win == WIN_DESTROY_ALL); i++) {
         if (!live[i].alive) continue;
         items += live[i].role == R_ITEM;
         enemies += live[i].role == R_ENEMY;
@@ -863,12 +872,6 @@ static void auto_scroll(void)
     }
 }
 
-/* Actors far from the screen wait for it. */
-static int asleep(const a26_actor *a)
-{
-    return sc->scroll && !is_hero(a) && (a->y + a->h + 8 < cam || a->y > cam + view_h() + 8);
-}
-
 /* ---- drawing ----------------------------------------------------------------- */
 /* A row of equal actors 16, 32 or 64 pixels apart is drawn as copies of one
  * sprite (NUSIZ): twelve enemies in two rows take four sprites, without
@@ -913,11 +916,12 @@ static a26_gfx *clip(a26_gfx *c, const a26_gfx *g, int frame, int *y)
 static void draw_actors(int blink_hero)
 {
     if (quiet) return;
+    wake();
     uint32_t drawn = 0;
     int nclip = 0;
     for (int i = 0; i < nact; i++) {
         a26_actor *a = &live[i];
-        if (!a->alive || (drawn >> i & 1)) continue;
+        if (!a->alive || asleep(a) || (drawn >> i & 1)) continue;
         if (is_hero(a) && blink_hero && (sc_state == SC_DYING || invuln[port(a)]) && (state_frames() & 4)) continue;
         const a26_gfx *g = a26_sprites[a->sprite];
         int y = a->y - voff, whole = 1, hnd;
@@ -1212,6 +1216,7 @@ void scene_run(void)
         if (changed()) return;
         for (int p = 0; p < 2; p++) if (invuln[p]) invuln[p]--;
         if (AUTO_SCROLL) { auto_scroll(); if (changed()) return; }
+        wake();
         for (int i = 0; i < nact; i++) {
             a26_actor *a = &live[i];
             if (!a->alive || asleep(a)) continue;

@@ -287,8 +287,14 @@ void a26_pf_apply(int row, uint16_t mask, uint16_t value)
 void pf_rows(int row, int n, uint16_t mask)
 {
     uint8_t a = (uint8_t)(mask >> 8), b = rev8[mask & 0xFF];
-    for (; n > 0; n--, row++)
-        if ((unsigned)row < A26_ROWS) { pfa[row] = a; pfb[row] = b; }
+    if (row < 0) { n += row; row = 0; }
+    if (n > A26_ROWS - row) n = A26_ROWS - row;
+    if (n >= 8) {
+        mem_set32(pfa + row, a * 0x01010101u, n);
+        mem_set32(pfb + row, b * 0x01010101u, n);
+        return;
+    }
+    for (; n > 0; n--, row++) { pfa[row] = a; pfb[row] = b; }
 }
 
 #endif
@@ -720,8 +726,10 @@ __attribute__((optimize("O2"))) static void build_display(void)
         int lag = d->x < lag_x[o];
         for (b = 0; b < nf; b++) {
             band_t *bd = &fin[b];
-            if (bd->text >= 0 || bd->pos[o] != d->x) continue;
             int y0 = d->y - lag, y1 = d->y + d->h - lag;
+            if (bd->bottom <= y0) continue;
+            if (bd->top >= y1) break;               /* bands go down the screen */
+            if (bd->text >= 0 || bd->pos[o] != d->x) continue;
             if (y0 < bd->top) y0 = bd->top;
             if (y1 > bd->bottom) y1 = bd->bottom;
             for (r = y0; r < y1; r++) e[o][bd->c + r - bd->top] = 2;

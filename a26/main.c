@@ -11,7 +11,7 @@
  *   a26 check [--frames n]                             hardware budget report
  *   a26 debug                                          interactive debugger
  *   a26 import sprite|playfield|logo <png> | song <mid>   assets from files
- *   a26 profile [--frames n] [--html file]             ARM time per function
+ *   a26 profile [--from n] [--frames n] [--html f]          ARM time per function
  *   a26 shot [file.png] [--frames n]                   screenshot
  *   a26 flash [dir]                                    copy to Harmony/PlusCart
  *   a26 watch                                          rebuild on save
@@ -325,8 +325,10 @@ static int cmd_profile(int argc, char **argv)
     unsigned long long total = 0;
     char line[512];
     if (cmd_build(argc, argv) || load_rom()) return 1;
+    int from = atoi(opt(argc, argv, "--from", "0"));
+    for (int f = 0; f < from; f++) { bot_input(f); a26emu_frame(); }
     a26emu_profile(1);
-    for (int f = 0; f < frames; f++) { bot_input(f); a26emu_frame(); }
+    for (int f = from; f < from + frames; f++) { bot_input(f); a26emu_frame(); }
     FILE *nm = popen("arm-none-eabi-nm -n build/arm.elf", "r");
     while (nm && fgets(line, sizeof line, nm) && nf < 4096) {
         char t;
