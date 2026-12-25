@@ -18,7 +18,7 @@ cp "$ROOT/packaging/docs.css" "$OUT/"
 # links between pages: .md to .html
 cat > "$OUT/links.lua" <<'LUA'
 function Link(l)
-  if not l.target:match("^%a+:") then l.target = l.target:gsub("%.md$", ".html"):gsub("%.md#", ".html#") end
+  if not l.target:match("^%a+:") then l.target = l.target:gsub("%.md$", ".html"):gsub("%.md#", ".html#"):gsub("^video/", "../video/") end
   return l
 end
 LUA

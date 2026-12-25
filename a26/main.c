@@ -596,7 +596,7 @@ static int cmd_watch(int argc, char **argv)
 static int cmd_doctor(int argc, char **argv)
 {
     static const struct { const char *cmd, *what, *apt; } tools[] = {
-        { "cc2600", "C compiler and assembler for the 6507 (cruzjomx fork, 0.5 or later)", NULL },
+        { "cc2600", "C compiler and assembler for the 6507 (cruzjomx fork)", NULL },
         { "arm-none-eabi-gcc", "ARM compiler", "gcc-arm-none-eabi libnewlib-arm-none-eabi" },
         { "stella", "emulator (optional, a26 run --emu works without it)", "stella" },
         { "make", "build tool", "make" },

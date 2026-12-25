@@ -10,6 +10,7 @@ Games for two, long levels, best scores, and a book and a video that start from 
 - **Game maker**: three kinds more (river, climb, duel), and boxes for two players and best scores (`--two-players`, `--save-scores`).
 - **The complete guide** (docs/guide.md): 18 chapters, from what the console is to a game in C. All the documentation is installed as web pages: *Guide* in VCS Studio, `a26 docs`.
 - **Video tutorial** with subtitles, inside the package: *Video* in VCS Studio, `a26 docs video`.
+- A game that opens in VCS Studio shows its first level, or its code; the code editor lines up a closing brace.
 - `number48_draw()`, a number in the 48-pixel line.
 - `a26 profile --from n`; `a26 check` reports a game whose ARM code stops.
 
@@ -17,6 +18,7 @@ Fixes:
 
 - Shots in scenes had the color of the background when it was black, so they could not be seen.
 - A missile below a row of copied sprites was drawn three times.
+- Guards of a maze could start on top of an item.
 - PF0 disappeared below a line of text.
 - Some numbers of visible lines gave a frame with one line more or less; the timers are now chosen with a margin for all of them.
 - The ARM code is compiled with `-fno-ipa-ra`: with it GCC 13 could use a register that the return of a Thumb function had changed.

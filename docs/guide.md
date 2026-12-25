@@ -9,7 +9,7 @@ You can read it in order, or jump to what you need:
 
 | You want to | Go to |
 |---|---|
-| see it done first | the [video tutorial](video.md), eight steps with subtitles |
+| see it done first | the [video tutorial](video.md): six steps, four minutes, with subtitles |
 | install the program | [chapter 2](#2-install-it) |
 | make a game in five minutes, without code | [chapter 3](#3-your-first-game-with-clicks) |
 | change what the game maker made | [chapter 5](#5-change-anything) |
@@ -272,7 +272,7 @@ click and drag to paint. Each line has a color: click the square at its side.
 *Frames* are the steps of an animation. Two are enough for legs that walk.
 Actors with *Animate* use them.
 
-*Library* replaces the drawing by a ready-made one, and *PNG* imports a
+*Ready-made sprites...* replaces the drawing by one of the library, and *PNG strip* imports a
 picture 8 pixels wide.
 
 ![The library](img/library.png)
@@ -483,8 +483,8 @@ The game: a ship at the bottom catches falling stars.
 
 1. On the start page: *Start from an example*. Name `stars`, example `blank`,
    *Create game*.
-2. *New asset*: type `star`, press *Sprite*, then *Library...* and click the
-   star.
+2. *New asset*: type `star`, press *Sprite*, then *Ready-made sprites...* and
+   click the star.
 3. *New asset*: type `coin`, press *SFX*, then *coin* in the library row.
 4. *Save all*.
 5. Click `game.c`, select everything (Ctrl+A) and write this:

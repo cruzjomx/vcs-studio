@@ -162,7 +162,7 @@ static int make_maze(ctx *c)
     }
     for (n = 0; n < guards;) {
         int x = rnd(7), y = 3 + rnd(7);
-        if (used[x][y] == 2) continue;
+        if (used[x][y]) continue;
         used[x][y] = 2;
         char nm[24];
         snprintf(nm, sizeof nm, "guard%d", ++n);

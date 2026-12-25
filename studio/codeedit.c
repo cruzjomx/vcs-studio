@@ -273,6 +273,12 @@ int code_key(SDL_Event *e)
     if (e->type == SDL_TEXTINPUT) {
         push_undo();
         delete_sel();
+        if (!strcmp(e->text.text, "}")) {
+            /* closing a block on a line of its own: one level back */
+            size_t ls = line_start(cur), k = ls;
+            while (k < cur && buf[k] == ' ') k++;
+            if (k == cur && cur - ls >= 4) { cur -= 4; erase(cur, cur + 4); }
+        }
         insert(e->text.text, strlen(e->text.text));
         update_completion();
         return 1;

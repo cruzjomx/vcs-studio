@@ -15,6 +15,7 @@ cat > "$PKG/DEBIAN/control" <<CTRL
 Package: vcs-studio
 Version: $VER
 Architecture: $ARCH
+Installed-Size: $(du -sk "$PKG/usr" | cut -f1)
 Maintainer: JCV Games <cruzjomx@users.noreply.github.com>
 Homepage: https://github.com/cruzjomx/vcs-studio
 Depends: libsdl2-2.0-0, libsdl2-ttf-2.0-0, libunicorn2 | libunicorn1, gcc-arm-none-eabi, libnewlib-arm-none-eabi, make, fonts-dejavu-core

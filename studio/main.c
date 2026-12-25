@@ -636,6 +636,18 @@ static void settings_window(void)
 }
 
 /* ---- start screen: make a game, start from an example, or open one ---------- */
+/* A game that opens shows something at once: the first level, or the code. */
+static void show_first(void)
+{
+    for (int i = 0; i < nassets; i++) if (assets[i].kind == A_SCENE && (current < 0 || (assets[i].sc.start && !assets[current].sc.start))) current = i;
+    if (current < 0) {
+        char path[1200];
+        snprintf(path, sizeof path, "%s/src/game.c", project_dir);
+        if (file_exists(path)) code_open("src/game.c", 0);
+    }
+    set_status("%s", project.name);
+}
+
 void studio_open_project(const char *dir)
 {
     char path[1200];
@@ -645,6 +657,7 @@ void studio_open_project(const char *dir)
     have_project = 1;
     scan_project();
     a26emu_set_pal(!strcmp(project.standard, "PAL"));
+    show_first();
     /* remember it */
     const char *home = getenv("HOME");
     if (home) {
@@ -829,7 +842,7 @@ int main(int argc, char **argv)
         snprintf(tp, sizeof tp, "%s/project.toml", project_dir);
         have_project = file_exists(tp);
     }
-    if (play) player_open(play); else if (have_project) scan_project();
+    if (play) player_open(play); else if (have_project) { scan_project(); if (!shot && !select) show_first(); }
     a26emu_set_pal(!play && !strcmp(project.standard, "PAL"));
     if (!play && shot && nassets) current = 0;
     for (int i = 0; select && i < nassets; i++) if (!strcmp(assets[i].name, select)) current = i;
