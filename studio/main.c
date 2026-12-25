@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <SDL_ttf.h>
 #include "studio.h"
@@ -363,6 +364,27 @@ static void export_window(void)
     mu_end_window(ui);
 }
 
+/* The game in its own window (a26-player). One is enough: it starts again
+ * by itself when a build changes the ROM. */
+static void play_window(void)
+{
+    static pid_t pid;
+    static char of[1024];
+    char rom[1400];
+    save_all();
+    if (run_a26("build")) return;
+    if (pid > 0 && !strcmp(of, project_dir) && waitpid(pid, NULL, WNOHANG) == 0) { set_status("the open player starts the new build"); return; }
+    snprintf(rom, sizeof rom, "%s/build/%s.bin", project_dir, project.name);
+    snprintf(of, sizeof of, "%s", project_dir);
+    pid = fork();
+    if (pid == 0) {
+        setsid();
+        execlp("a26-player", "a26-player", rom, (char *)NULL);
+        _exit(127);
+    }
+    set_status(pid > 0 ? "playing in its own window" : "cannot start the player");
+}
+
 static void project_window(void)
 {
     static const char *kinds[] = { "Sprites", "Playfields", "Sound effects", "Songs", "AtariVox phrases", "Logos", "Scenes" };
@@ -385,6 +407,7 @@ static void project_window(void)
     if (mu_button(ui, "Stella")) { save_all(); run_a26("build"); char c[1400]; snprintf(c, sizeof c, "cd '%s' && a26 run > /dev/null 2>&1 &", project_dir); if (system(c) == -1) set_status("cannot start a26"); }
     if (mu_button(ui, "Log")) show_log = !show_log;
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    if (mu_button(ui, "Play in a window")) play_window();
     if (mu_button(ui, "Save the .bin...")) show_export = 1;
     if (mu_button(ui, "Project settings")) show_settings = 1;
     mu_layout_row(ui, 2, (int[]){ 118, 118 }, 0);

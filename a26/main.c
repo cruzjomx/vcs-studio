@@ -6,6 +6,7 @@
  *   a26 export [file.bin]                              build and copy the ROM
  *   a26 library list|add                               ready-made assets
  *   a26 build                                          build build/<name>.bin
+ *   a26 play [file.bin]                                build and play in the built-in emulator
  *   a26 run [--stella|--emu] [--avox]                  build and play
  *   a26 check [--frames n]                             hardware budget report
  *   a26 debug                                          interactive debugger
@@ -396,7 +397,17 @@ static int cmd_run(int argc, char **argv)
         const char *lc = !strcmp(proj.controllers, "paddles") ? "-lc Paddles" : !strcmp(proj.controllers, "keypad") ? "-lc Keyboard" : "";
         return run_cmd("stella %s %s '%s'", lc, avox ? "-rc AtariVox" : "", rom);
     }
-    return run_cmd("vcs-studio --play '%s'", rom);
+    return run_cmd("a26-player '%s'", rom);
+}
+
+/* a26 play [file.bin]: build and play in the built-in emulator, or play a ROM */
+static int cmd_play(int argc, char **argv)
+{
+    char rom[256];
+    if (argc > 1 && argv[1][0] != '-') return run_cmd("a26-player '%s'", argv[1]);
+    if (cmd_build(argc, argv)) return 1;
+    snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
+    return run_cmd("a26-player '%s'", rom);
 }
 
 /* a26 export [file.bin]: build and leave the cartridge where it is wanted */
@@ -496,7 +507,7 @@ static int cmd_make(int argc, char **argv)
     printf("%s: %s game, %d level%s, no code\n", name, g, o.levels, o.levels > 1 ? "s" : "");
     char *args[2] = { "export", outp };
     if (outp[0] ? cmd_export(2, args) : cmd_build(1, args)) return 1;
-    printf("Play it:   cd %s && a26 run\nChange it: vcs-studio %s\n", name, name);
+    printf("Play it:   cd %s && a26 play\nChange it: vcs-studio %s\n", name, name);
     return 0;
 }
 
@@ -680,7 +691,8 @@ static int usage(void)
            "  new <name> [--template t] [--pal] [--no-avox]   create a project\n"
            "            templates: blank, collect, shooter, platformer, rad, pong, breakout, racer\n"
            "  build [--scene s]         build build/<name>.bin (--scene: start at scene s, for testing)\n"
-           "  run [--emu] [--avox]      build and play (Stella, or the built-in player)\n"
+           "  play [file.bin]           build and play in the built-in emulator (or play a ROM)\n"
+           "  run [--emu] [--avox]      build and play in Stella (built-in emulator without it)\n"
            "  check [--frames n]        scanlines, ARM budget, ROM/RAM map\n"
            "  debug                     interactive debugger (breakpoints, RAM, display data)\n"
            "  import sprite|playfield|logo f.png, import song f.mid   create an asset from a file\n"
@@ -758,6 +770,7 @@ int main(int argc, char **argv)
     const char *c = argv[1];
     argc--; argv++;
     if (!strcmp(c, "new")) return cmd_new(argc, argv);
+    if (!strcmp(c, "play") && argc > 1 && argv[1][0] != '-') return cmd_play(argc, argv);
     if (!strcmp(c, "make")) return cmd_make(argc, argv);
     if (!strcmp(c, "library")) return cmd_library(argc, argv, file_exists("project.toml"));
     if (!strcmp(c, "doctor")) return cmd_doctor(argc, argv);
@@ -769,6 +782,7 @@ int main(int argc, char **argv)
     if (load_project()) return 1;
     if (!strcmp(c, "build")) return cmd_build(argc, argv);
     if (!strcmp(c, "assets")) return build_assets();
+    if (!strcmp(c, "play")) return cmd_play(argc, argv);
     if (!strcmp(c, "run")) return cmd_run(argc, argv);
     if (!strcmp(c, "check")) return cmd_check(argc, argv);
     if (!strcmp(c, "debug")) return cmd_debug(argc, argv);

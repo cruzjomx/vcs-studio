@@ -9,7 +9,7 @@ the timing and the memory map.
 On Debian or Ubuntu, from the [releases page](https://github.com/cruzjomx/vcs-studio/releases):
 
 ```
-sudo apt install ./vcs-studio_2.1.0_amd64.deb stella
+sudo apt install ./vcs-studio_2.2.0_amd64.deb stella
 a26 doctor                 # checks that everything is there
 ```
 
@@ -46,7 +46,7 @@ From a terminal the same thing is:
 ```
 a26 new mygame --template rad
 cd mygame
-a26 run          # Stella; a26 run --emu for the built-in player
+a26 play         # the built-in emulator; a26 run for Stella
 ```
 
 ## 3. Change it

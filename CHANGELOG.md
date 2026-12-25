@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0 - 2026-12-25
+
+- **Built-in emulator in its own window**: `a26 play`, `a26-player` and *Play in a window* in VCS Studio. Sound, keyboard, two game controllers, mouse paddles, keypad, full screen, pause, fast, pictures; it starts a new build by itself and keeps the AtariVox/SaveKey memory next to the ROM.
+- `a26 run` uses it when Stella is not installed.
+- The player inside VCS Studio runs at the speed of the console on monitors that are not 60 Hz, and at 50 Hz for PAL projects.
+
 ## 2.1.0 - 2026-12-25
 
 From nothing to a `.bin` with the mouse, and one program less to install.

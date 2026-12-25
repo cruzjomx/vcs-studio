@@ -80,7 +80,8 @@ Every condition and action is in the [scene guide](rad.md#rules-when-this-do-tha
 
 ## 4. Take the .bin
 
-**Save the .bin...** builds the game and writes the cartridge where you
+**Play in a window** opens the game in the [built-in emulator](player.md),
+and **Save the .bin...** builds the game and writes the cartridge where you
 say. That file plays in Stella and on a console with a Harmony or
 PlusCart; *Copy to a cartridge SD card* puts it on the card. **Check**
 plays the game with a robot and says whether a real console keeps up.

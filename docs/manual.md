@@ -24,7 +24,7 @@ New to the SDK? [Make a game without code](no-code.md) or follow the
 See the README for the package list. `a26 doctor` prints what it found:
 
 ```
-VCS Studio 2.1.0 (c) 2026 JCV Games
+VCS Studio 2.2.0 (c) 2026 JCV Games
   SDK      /usr/local/share/vcs-studio/sdk
   headers  /usr/local/share/vcs-studio/cc2600/headers
   cc2600             ok       C compiler and assembler for the 6507 (cruzjomx fork, 0.5 or later)
@@ -357,7 +357,8 @@ result before building.
 | `a26 build [--scene s]` | build `build/<name>.bin`; errors keep file:line and get a hint; warns about `float` and divisions; `--scene` starts the game at scene s |
 | `a26 playfield list / preview t [f.png] / new name --from t` | ready-made playfields ([templates](playfields.md)); `--seed n`, `--wide` |
 | `a26 driver list / install f / info rom / swap rom --to open\|original` | CDFJ drivers ([drivers](drivers.md)) |
-| `a26 run [--emu]` | build and play in Stella, or in the built-in player |
+| `a26 play [file.bin]` | build and play in the [built-in emulator](player.md), or play a ROM |
+| `a26 run [--emu]` | build and play in Stella, or in the built-in emulator without it |
 | `a26 check [--frames n] [-v]` | scanlines, ARM time against the Harmony budget, ROM/RAM map, misaligned accesses; `-v` lists bad frames |
 | `a26 profile [--frames n] [--html f]` | ARM instructions per function and frame |
 | `a26 shot [f.png] [--frames n] [--joy UDLRFS]` | screenshot after n frames with the given input (S presses RESET once) |
@@ -427,6 +428,8 @@ editor area changes with the selected asset:
 - The player has a **Debug** panel: pause, step one frame or one 6507
   instruction, registers, beam position, disassembly and console RAM.
 
+- **Play in a window** opens the [built-in emulator](player.md); later builds
+  start in it by themselves.
 - **Library**: ready-made sprites, sounds and songs, in their editors and in
   the scene editor.
 - **Save the .bin**: builds and writes the cartridge file, or copies it to

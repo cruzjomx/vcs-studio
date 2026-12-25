@@ -104,7 +104,13 @@ done
 (cd "$TMP" && "$A26" new radpal --template rad --pal > /dev/null && cd radpal && "$A26" check --frames 200 | grep -q "312..312")
 if "$A26" make "$TMP/mk_bad" --hero unicorn > /dev/null 2>&1; then exit 1; fi
 (cd "$TMP/mk_maze" && "$A26" library add sprite dragonfly 2>&1 | grep -q "a26 library list" && "$A26" library add sprite key > /dev/null && test -f assets/key.json)
-echo "game maker and rules: ok"
+# the player: a project folder, a ROM alone, a PAL project, a bad file
+SDL_VIDEODRIVER=dummy "$ROOT/bin/a26-player" "$TMP/mk_maze" --frames 30 --screenshot "$TMP/play.ppm" | grep -q "30 frames, 262 lines"
+test -s "$TMP/play.ppm"
+"$ROOT/bin/a26-player" "$TMP/mk_catch.bin" --frames 30 | grep -q "262 lines"
+"$ROOT/bin/a26-player" "$TMP/mk_pal" --frames 30 | grep -q "312 lines"
+if "$ROOT/bin/a26-player" "$TMP/mk.log" --frames 1 > /dev/null 2>&1; then exit 1; fi
+echo "game maker, rules and player: ok"
 
 # the built-in assembler gives the ROM of dasm, byte by byte
 if command -v dasm > /dev/null; then

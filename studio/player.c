@@ -157,7 +157,16 @@ void player_panel(void)
 {
     char buf[320];
     if (!running) return;
-    if (!paused) step();
+    if (!paused) {
+        /* the speed of the console, whatever the refresh rate of the monitor */
+        static Uint64 last;
+        static double due;
+        Uint64 now = SDL_GetPerformanceCounter();
+        due += last ? (double)(now - last) / (double)SDL_GetPerformanceFrequency() * (strcmp(project.standard, "PAL") ? 59.92 : 50.08) : 1;
+        last = now;
+        if (due > 4) due = 1;               /* it was hidden or stopped */
+        for (; due >= 1; due -= 1) step();
+    }
     else if (step_req == 2) { step(); step_req = 0; }
     if (popup("Player", mu_rect(560, 10, 700, 780))) {
         mu_Container *cnt = mu_get_current_container(ui);

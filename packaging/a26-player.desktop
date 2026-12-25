@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=VCS Player
+Comment=Plays Atari 2600 cartridges made with VCS Studio
+Exec=a26-player %f
+Terminal=false
+Categories=Game;Emulator;

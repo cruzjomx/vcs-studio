@@ -55,6 +55,7 @@ One line per decision, with the reason.
 - The preview of the game maker is the project itself, written to a temporary folder and drawn by the scene editor, so it cannot differ from the game.
 - Rules are a const table run by the scene engine. They cover what beginners ask for; anything else belongs in `on_scene_event()`, which runs first and can veto them.
 - After loading a scene the engine does not draw until the next frame: loading and drawing together were the only frames over the ARM budget.
+- `a26-player` is a separate program over the same emulator core, without the editor: it starts at once, can stay open next to any text editor, and a crash of a game under test does not take the editor with it. It paces itself with the clock and nudges the period to keep the sound queue between 30 and 90 ms; vsync would tie the speed to the monitor.
 
 ---
 (c) 2026 JCV Games
