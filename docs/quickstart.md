@@ -9,7 +9,7 @@ the timing and the memory map.
 On Debian or Ubuntu, from the [releases page](https://github.com/cruzjomx/vcs-studio/releases):
 
 ```
-sudo apt install ./vcs-studio_2.2.0_amd64.deb stella
+sudo apt install ./vcs-studio_2.3.0_amd64.deb stella
 a26 doctor                 # checks that everything is there
 ```
 
@@ -17,6 +17,9 @@ The package brings the 6507 compiler and assembler; `apt` installs the ARM
 compiler.
 
 ## 2. Make a game from an example
+
+Prefer to watch? The [video](video.md) shows this page being done, and *Video*
+in VCS Studio opens it. The [complete guide](guide.md) explains every step.
 
 Start **VCS Studio** (from the menu, or `vcs-studio` in a terminal). The
 start screen has three pages: [make a game with clicks](no-code.md), start
@@ -98,6 +101,7 @@ The ROM is `build/<name>.bin`: 32 KB, CDFJ.
 
 ## Where to go next
 
+- [The complete guide](guide.md): everything, from the beginning.
 - [Scenes (RAD)](rad.md): every behavior, role, rule and event.
 - [Playfield templates](playfields.md): mazes, rooms, courts, roads.
 - [Cookbook](cookbook.md): short recipes (move, shoot, collide, score, sound, levels).

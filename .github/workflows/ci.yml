@@ -15,7 +15,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libsdl2-dev libsdl2-ttf-dev libunicorn-dev \
-            gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core doxygen
+            gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core pandoc doxygen
       - name: Build
         run: make
       - name: Test

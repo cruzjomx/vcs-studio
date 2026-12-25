@@ -124,6 +124,10 @@ for g in maze invaders platform catch hunt survive river climb crossing; do
     (cd "$TMP" && "$A26" make "mk2_$g" --game "$g" --difficulty hard --two-players --save-scores > /dev/null)
     (cd "$TMP/mk2_$g" && "$A26" check --scene level3 --frames 400 > ../mk.log) || { cat "$TMP/mk.log"; exit 1; }
 done
+# a shot below a formation: visible, and not copied like the sprites above
+(cd "$TMP/mk_invaders" && "$A26" build --scene level1 > /dev/null)
+"$TMP/emu_test" "$TMP/mk_invaders/build/mk_invaders.bin" --frames 95 --input 60 80 R - --input 85 88 F - \
+    --pixel 88 153 0x0E --pixel 104 153 0x00 --pixel 120 153 0x00
 (cd "$TMP" && "$A26" make mk2_pal --game river --pal --two-players --save-scores > /dev/null)
 (cd "$TMP/mk2_pal" && "$A26" check --frames 200 | grep -q "312..312")
 (cd "$TMP" && "$A26" make mk_pal --game platform --pal --hero cat --enemy bat --item star --colors dusk --music none > /dev/null)

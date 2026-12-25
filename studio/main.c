@@ -366,6 +366,15 @@ static void export_window(void)
 
 /* The game in its own window (a26-player). One is enough: it starts again
  * by itself when a build changes the ROM. */
+/* The guide in the browser, the video in the player of the desktop */
+static void open_docs(const char *what)
+{
+    char path[2400];
+    if (!docs_open(what, path, sizeof path)) set_status("opening %s", path);
+    else if (file_exists(path)) set_status("cannot open it from here: the file is %s", path);
+    else set_status("%s is not installed", path);
+}
+
 static void play_window(void)
 {
     static pid_t pid;
@@ -413,6 +422,8 @@ static void project_window(void)
     mu_layout_row(ui, 2, (int[]){ 118, 118 }, 0);
     if (mu_button(ui, "Undo")) undo_go(1);
     if (mu_button(ui, "Redo")) undo_go(0);
+    if (mu_button(ui, "Guide")) open_docs("guide");
+    if (mu_button(ui, "Video")) open_docs("video");
 
     /* scenes first; kinds without assets are left out */
     for (int o = 0; o < A_SOURCE; o++) {
@@ -674,12 +685,14 @@ static void welcome_window(void)
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "Make a game for the Atari 2600: with a few clicks, from an example, or in C.");
     if (start_tab >= 0) { tab = start_tab; start_tab = -1; }
-    mu_layout_row(ui, 3, (int[]){ 230, 230, 230 }, 28);
+    mu_layout_row(ui, 5, (int[]){ 230, 230, 230, 230, 230 }, 28);
     for (int i = 0; i < 3; i++) {
         char lbl[48];
         snprintf(lbl, sizeof lbl, i == tab ? "[ %s ]" : "%s", tabs[i]);
         if (mu_button(ui, lbl)) tab = i;
     }
+    if (mu_button(ui, "Read the guide")) open_docs("guide");
+    if (mu_button(ui, "Watch the video")) open_docs("video");
     if (tab == 0) maker_page();
     if (tab == 1) {
         mu_layout_row(ui, 2, (int[]){ 120, -1 }, 0);

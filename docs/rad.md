@@ -49,7 +49,7 @@ and your own rules go in one function, `on_scene_event()` (see below).
 | `patrol_h` | left/right, turns at walls and arena edges | guards |
 | `patrol_v` | up/down, turns at walls and arena edges | |
 | `bounce` | diagonal, bounces | balls, asteroids |
-| `chase` | walks toward the hero, one axis at a time | gets stuck behind long walls: that is the fun |
+| `chase` | walks toward the nearest hero, one axis at a time | gets stuck behind long walls: that is the fun |
 | `random` | wanders, new direction every half second | good in mazes |
 | `fall` | falls; with *respawn* it starts again at the top | rain of objects |
 | `platform` | runs left/right and jumps (up, or fire if it does not shoot), about 36 lines high | the playfield is solid from above: it jumps up through ledges |
@@ -71,6 +71,7 @@ walls). `patrol_h` on a ledge turns where the ledge ends.
 | `item` | points; it disappears (or moves elsewhere with *respawn*) | |
 | `goal` | the scene is won | |
 | `decor` | nothing | |
+| `hero2` | (the second player: right joystick) | |
 
 After losing a life the hero and the enemies go back to where they
 started and the hero blinks for a second and a half (no harm).
@@ -79,7 +80,10 @@ started and the hero blinks for a second and a half (no harm).
 
 | Field | Meaning |
 |---|---|
-| *Win when* | `collect_all` (no items left), `destroy_all` (no enemies left), `score` (reach *win score*), `time` (survive until the time runs out), `goal` (touch a goal actor), `none` |
+| *Win when* | `collect_all` (no items left), `destroy_all` (no enemies left), `score` (reach *win score*), `time` (survive until the time runs out), `goal` (touch a goal actor), `reach_end` (the end of a level that scrolls by itself), `none` |
+| *Players* | `one`, `coop` or `versus`, [below](#two-players) |
+| *Scrolls* | `none`, `up`, `down` or `follow`, [below](#levels-that-scroll) |
+| *Keep the best scores* | a table of five with initials, [below](#best-scores) |
 | *Time* | seconds; with a win rule other than `time`, running out costs a life |
 | *Lives* | at the start of the game |
 | *Next scene* | after winning; none = back to the title |
@@ -92,7 +96,55 @@ An actor with *Shoots* fires missiles: the hero with the fire button (one
 shot at a time, missile 0), enemies at random (*fire rate*: chance per
 frame out of 256, up to three shots, missile 1). `up`, `down`, `facing`
 (the way the actor last moved) or `aimed` (toward the hero, enemies only).
-Shots stop at walls.
+Shots stop at walls. The hero's are yellow and the others white;
+`missile_color()` changes that.
+
+## Two players
+
+A scene for two has an actor with the role `hero2`. It moves with the right
+joystick (or paddle 1) and shoots with missile 1. *Players* says how they play:
+
+- **`coop`**: the title screen shows `1 PLAY` or `2 PLAY`; SELECT or the
+  joystick to a side changes it, and the fire button of player 2 starts a game
+  for two. Score and lives are shared. With one player `hero2` is not there.
+- **`versus`**: always two. Each has a score of two digits. A player hit by the
+  rival's shot, an enemy or an enemy's shot starts again from its place and the
+  rival gets the *points* of that hero (1 if it says 0). There are no lives.
+  `score` and `time` end the game as usual; the higher score wins.
+
+The choice holds for the whole game. In C, `scene_players()` is 1 or 2 and
+`scene_score_of(p)` the score of each.
+
+## Levels that scroll
+
+*Scrolls* makes the playfield a map that can be taller than the arena. The rows
+must be 2, 4, 8, 16, 32 or 64 lines high; `pf_y` is not used. **Positions are
+lines of the map**, not of the screen.
+
+| Scrolls | Camera |
+|---|---|
+| `up`, `down` | moves by itself from the bottom, or the top, `scroll_speed` lines per 16 frames |
+| `follow` | keeps the hero in the middle third; between both with two players |
+
+With `up` and `down`: heroes go along with the screen (`platform` heroes do not:
+they have to climb); one pushed off the screen by a wall, or left behind, loses
+a life and goes on at the nearest free place; actors left behind are removed;
+`reach_end` wins at the end of the map.
+
+Actors more than a few lines away from the screen wait. Sprites are cut at the
+edges of the arena. With 40 columns the camera moves two lines at a time.
+
+In C, `scene_camera()` is the first line of the map on screen: draw your own
+things at `y - scene_camera() + top`.
+
+## Best scores
+
+With *Keep the best scores* in any scene, a game that ends with one of the five
+best scores asks for three initials, and the title screen shows the table after
+five seconds. It takes 32 bytes at `save_base` of the AtariVox or SaveKey (with
+a check sum: a damaged table starts empty). Without one, or with a second
+joystick in its port, the table lasts until the console is turned off. `versus`
+games do not enter it. In C, `scene_best(rank, initials)` reads it.
 
 ## Rules: when this, do that
 
@@ -182,6 +234,7 @@ The editor writes `assets/<name>.json`; you can write it by hand too:
   "playfield": "maze", "pf_y": 16, "pf_mode": "reflect", "walls": true,
   "top": 20, "bottom": 176, "left": 20, "right": 140,
   "lives": 3, "win": "collect_all", "next": "level2", "time": 0,
+  "players": "one", "scroll": "none", "scroll_speed": 8, "save_scores": false,
   "music": "tune",
   "sfx": { "pickup": "pickup", "die": "die", "win": "win" },
   "actors": [
@@ -203,7 +256,10 @@ Mistakes are reported by name when you build, for instance
 - More than `max_sprites` sprites on screen flicker (project settings).
 - Equal actors on the same line 16, 32 or 64 pixels apart are drawn as
   copies of one sprite: a row of six takes two sprites and does not flicker.
-- The engine takes 434 bytes of display data; with PAL use 220 visible lines.
+- The engine takes 434 bytes of display data, 83 more in games that scroll and
+  32 with best scores; with PAL use 214 visible lines.
+- Playfields of up to 128 rows in the editor, 255 in a file.
+- Scrolling is vertical only: sideways the playfield moves four pixels at a time.
 - The score line takes one of the three 48-pixel text bands; the title
   and game over screens use the other two.
 - Typical cost: 60-70% of the ARM time with ten actors in a maze. `a26

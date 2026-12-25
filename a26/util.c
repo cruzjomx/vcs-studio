@@ -415,6 +415,23 @@ const char *sdk_root(void)
     return prefix_path("A26_SDK", "sdk", buf, sizeof buf);
 }
 
+/* Opens the documentation in the browser or the video in the player of the
+ * desktop. what: "video", or a page ("guide", "rad"...). path receives the
+ * file; returns -1 when it is not there or nothing can open it. */
+int docs_open(const char *what, char *path, size_t n)
+{
+    static char buf[2200];
+    const char *root = prefix_path("A26_DOCS", "docs", buf, sizeof buf);
+    if (!strcmp(what, "video")) snprintf(path, n, "%s/video/vcs-studio-tutorial.mp4", root);
+    else {
+        snprintf(path, n, "%s/html/%s.html", root, what);
+        if (!file_exists(path)) snprintf(path, n, "%s/%s.md", root, what);      /* the source tree */
+    }
+    if (!file_exists(path)) return -1;
+    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) return -1;
+    return run_cmd("command -v xdg-open > /dev/null && (xdg-open '%s' > /dev/null 2>&1 &)", path) ? -1 : 0;
+}
+
 const char *cc2600_headers(void)
 {
     static char buf[2200];

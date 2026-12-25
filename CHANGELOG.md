@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.3.0 - 2026-12-25
+
+Games for two, long levels, best scores, and a book and a video that start from zero.
+
+- **Two players** in scenes: `coop` (one or two together, chosen on the title screen) and `versus` (each with a score). `scene_players()`, `scene_score_of()`.
+- **Levels that scroll**: a playfield taller than the screen, with a camera that climbs, goes down or follows the hero; `reach_end` as a way to win. Enemies wait for the screen, sprites are cut at the edges, walls push. The scene editor walks along the level.
+- **Best scores** in scenes: five, with initials, on the title screen; kept in an AtariVox or SaveKey. `scene_best()`.
+- **Game maker**: three kinds more (river, climb, duel), and boxes for two players and best scores (`--two-players`, `--save-scores`).
+- **The complete guide** (docs/guide.md): 18 chapters, from what the console is to a game in C. All the documentation is installed as web pages: *Guide* in VCS Studio, `a26 docs`.
+- **Video tutorial** with subtitles, inside the package: *Video* in VCS Studio, `a26 docs video`.
+- `number48_draw()`, a number in the 48-pixel line.
+- `a26 profile --from n`; `a26 check` reports a game whose ARM code stops.
+
+Fixes:
+
+- Shots in scenes had the color of the background when it was black, so they could not be seen.
+- A missile below a row of copied sprites was drawn three times.
+- PF0 disappeared below a line of text.
+- Some numbers of visible lines gave a frame with one line more or less; the timers are now chosen with a margin for all of them.
+- The ARM code is compiled with `-fno-ipa-ra`: with it GCC 13 could use a register that the return of a Thumb function had changed.
+- PAL projects with scenes use 214 visible lines.
+
 ## 2.2.0 - 2026-12-25
 
 - **Built-in emulator in its own window**: `a26 play`, `a26-player` and *Play in a window* in VCS Studio. Sound, keyboard, two game controllers, mouse paddles, keypad, full screen, pause, fast, pictures; it starts a new build by itself and keeps the AtariVox/SaveKey memory next to the ROM.

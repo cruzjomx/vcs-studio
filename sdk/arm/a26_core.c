@@ -370,6 +370,21 @@ int text48_draw(int y, const char *s, uint8_t color, int scale)
     return 0;
 }
 
+int number48_draw(int y, uint32_t value, int digits, uint8_t color, int scale)
+{
+    static const uint32_t pow10[6] = { 100000, 10000, 1000, 100, 10, 1 };
+    char s[7] = "      ";
+    if (digits < 1) digits = 1;
+    if (digits > 6) digits = 6;
+    char *d = s + ((6 - digits) >> 1);
+    for (int k = 0; k < 6; k++) {
+        char c = '0';
+        while (value >= pow10[k] && c < '9') { value -= pow10[k]; c++; }
+        if (k >= 6 - digits) *d++ = c;
+    }
+    return text48_draw(y, s, color, scale);
+}
+
 int logo_draw(const a26_logo *l, int y)
 {
     text_t *t;
@@ -568,6 +583,29 @@ static int alloc_items(void)
     return nb;
 }
 
+/* The copies of a player (NUSIZ) are also copies of its missile. Below a
+ * sprite with copies, does a missile fly over lines [from, to)? Then the
+ * band ends with the sprite and an empty one, with NUSIZ 0, goes on. */
+static int copied_missile(const band_t *b, int from, int to)
+{
+    for (int i = 0; i < nmd; i++) {
+        const mdraw_t *d = &md[i];
+        if (d->obj > 1 || !d->ok || d->y >= to || d->y + d->h <= from || b->slot[d->obj] < 0) continue;
+        int n = spr[b->slot[d->obj]].nusiz & 7;
+        if (n && n != 5 && n != 7) return 1;
+    }
+    return 0;
+}
+
+static int split(int nf, int cur, int to)
+{
+    band_t *last = &fin[nf - 1];
+    if (last->text >= 0 || nf >= A26_MAX_BANDS - 2 || to - cur < 6 || !copied_missile(last, cur, to)) return nf;
+    last->bottom = (int16_t)(cur + 1);
+    fin[nf] = (band_t){ .top = (int16_t)(cur + 4), .bottom = (int16_t)to, .slot = { -1, -1 }, .text = -1, .mobj = -1 };
+    return nf + 1;
+}
+
 /* Lays the bands out over the kernel lines: normal bands stretch, text bands
  * keep their size; empty bands fill gaps that nothing can absorb. Returns
  * the number of bands in fin[]. */
@@ -595,7 +633,10 @@ static int layout(int nb)
             cur = b.bottom + 1;
         } else {
             if (!last || last->text >= 0) b.top = (int16_t)(cur + hdr);
-            else last->bottom = (int16_t)(b.top - hdr);
+            else {
+                last->bottom = (int16_t)(b.top - hdr);
+                nf = split(nf, cur, b.top - hdr);
+            }
             fin[nf++] = b;
             cur = b.bottom;
         }
@@ -605,6 +646,7 @@ static int layout(int nb)
         nf++;
     }
     fin[nf - 1].bottom = A26_ROWS;
+    nf = split(nf, cur, A26_ROWS);
     return nf;
 }
 

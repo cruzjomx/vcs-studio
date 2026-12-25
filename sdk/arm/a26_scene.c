@@ -319,6 +319,12 @@ RARE static void scroll_init(void)
 
 RARE static void load(int id)
 {
+    static uint8_t colored;
+    if (!colored) {                     /* once: a game may choose others with missile_color() */
+        colored = 1;
+        missile_color(0, 0x1E);
+        missile_color(1, 0x0E);
+    }
     sc_id = (int8_t)id;
     sc = a26_scenes[id];
     if (sc->players == PLAYERS_VERSUS) two = 1;

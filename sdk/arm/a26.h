@@ -194,6 +194,9 @@ void score_print(int col, int y, uint32_t value, int digits, int scale);
  *  5 * scale lines tall; costs 4 more lines (header and trailer) and takes
  *  the band: sprites on those lines are not shown. Two per frame. */
 int text48_draw(int y, const char *s, uint8_t color, int scale);
+/** The same with a number: `digits` digits (1..6) with leading zeros,
+ *  centered. */
+int number48_draw(int y, uint32_t value, int digits, uint8_t color, int scale);
 /** 48-pixel image with a color per line (LOGO segment), from a logo asset. */
 typedef struct {
     uint8_t height;            /**< lines */

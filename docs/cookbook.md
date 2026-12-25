@@ -55,7 +55,9 @@ if (collide(x, y, 8, 8, ex, ey, 8, 8)) { /* touching */ }
 ```c
 static uint32_t score;
 score_print(0, 2, score, 5, 1);            /* playfield digits, top left */
-/* or the large 48-pixel line: text48_draw(2, "SCORE", 0x0E, 1); */
+/* or the 48-pixel line, six characters, centered: */
+text48_draw(2, "SCORE", 0x0E, 1);
+number48_draw(10, score, 6, 0x0E, 1);
 ```
 
 ## Random numbers without dividing
@@ -128,6 +130,9 @@ void on_init(void) { hiscore_load(0, table, 5); }
 /* at game over: */
 if (hiscore_insert(table, 5, score) >= 0) hiscore_save(0, table, 5);
 ```
+
+In a game made of scenes, *Keep the best scores* does all this, with initials and
+a table on the title screen ([scenes](rad.md#best-scores)).
 
 ## Talk
 

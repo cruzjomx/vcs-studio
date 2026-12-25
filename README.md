@@ -25,7 +25,9 @@ a26 make caves --game maze --hero cat --enemy bat --out caves.bin
 
 ![The game maker](docs/img/game-maker.png)
 
-New to it? The [quick start](docs/quickstart.md) gets you from nothing to
+New to it? Watch the [video tutorial](docs/video.md) or read the
+[complete guide](docs/guide.md), both also inside the package. The
+[quick start](docs/quickstart.md) gets you from nothing to
 a game you changed yourself in fifteen minutes; with **scenes** a whole
 game is made in the editor, without writing its logic.
 
@@ -45,13 +47,13 @@ game is made in the editor, without writing its logic.
 |---|---|
 | `a26` | One command for the whole workflow: `make`, `new`, `build`, `export`, `library`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `playfield`, `driver`, `kernel eject`, `voice`, `doctor`; plain-language hints for slow code and hardware limits |
 | `sdk/6507` | The 6507 kernel, compiled and assembled by [cc2600](https://github.com/cruzjomx/cc2600) (no external assembler): band kernel with per-band P0/P1 and missile/ball repositioning, 48-pixel text and logo lines, symmetric or asymmetric playfield, optional per-line colors, paddles and keyboard controller, TIA audio and CDFJ digital samples, AtariVox serial and SaveKey I2C |
-| `sdk/arm` | The runtime your game links with: a scene engine that plays whole games from scene assets (behaviors, roles, shots, score, lives, levels), sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
+| `sdk/arm` | The runtime your game links with: a scene engine that plays whole games from scene assets (behaviors, roles, shots, score, lives, levels, two players, vertical scrolling, best scores), sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
 | `studio/` | VCS Studio, the graphical editor: start screen with examples, project settings, game maker (a complete game with a few clicks), library of ready-made sprites, sounds and songs, visual scene editor (drag and drop actors, behaviors, "when this, do that" rules), undo, sprites, playfields (16 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
 | `emu/` | Headless emulator (6507 + TIA + RIOT + CDFJ, ARM on Unicorn, AtariVox and SaveKey model, paddles, keyboard controller, NTSC and PAL palettes) used by `check`, `profile`, `shot`, the tests and the player |
 | `player/` | `a26-player`: plays the game you just built in its own window, with sound, keyboard, game controllers and paddles; starts each new build by itself |
 | `templates/` | `rad` (scenes, no game logic), `collect`, `shooter`, `platformer`, `pong` (paddles), `breakout` (40-column playfield), `racer` (scrolling), `blank` |
 | Drivers | the original CDFJ driver, or Open CDFJ installed with `a26 driver install` ([drivers](docs/drivers.md)) |
-| `docs/` | Manual, asset formats, Space Hive case study, tutorials, hardware notes |
+| `docs/` | Complete guide, video tutorial, manual, asset formats, Space Hive case study, tutorials, hardware notes |
 
 ## Why the checks matter
 

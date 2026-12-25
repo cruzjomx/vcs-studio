@@ -58,6 +58,7 @@ install: all
 	install -m 755 bin/a26 bin/a26-player bin/vcs-studio $(DESTDIR)$(PREFIX)/bin/
 	if [ -x bin/cc2600 ]; then install -m 755 bin/cc2600 $(DESTDIR)$(PREFIX)/bin/; fi
 	cp -r sdk templates docs $(SHARE)/
+	if command -v pandoc > /dev/null; then packaging/make-docs.sh $(SHARE)/docs/html; else echo "no pandoc: the guide is installed as text (.md)"; fi
 	rm -rf $(SHARE)/sdk/driver/private
 	if [ -d $(CC2600_DIR)/headers ]; then install -d $(SHARE)/cc2600 && cp -r $(CC2600_DIR)/headers $(SHARE)/cc2600/; fi
 	install -Dm 644 packaging/vcs-studio.desktop $(DESTDIR)$(PREFIX)/share/applications/vcs-studio.desktop
@@ -73,6 +74,9 @@ test: bin/a26 bin/a26-player
 docs:
 	doxygen docs/Doxyfile
 
+html:
+	packaging/make-docs.sh dist/html
+
 appimage: all
 	packaging/make-appimage.sh
 
@@ -82,4 +86,4 @@ deb: all
 clean:
 	rm -rf bin emu/*.o emu/libemu.a dist
 
-.PHONY: all install uninstall test docs deb appimage clean
+.PHONY: all install uninstall test docs html deb appimage clean

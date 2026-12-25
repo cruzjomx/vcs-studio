@@ -1,8 +1,8 @@
 # Pending work
 
 - Open CDFJ has been run on a Harmony with D.J. Pac only; builds of the SDK with it have been checked in the built-in emulator and Stella (which run neither driver) and need a console test.
-- Game maker games have been checked in the emulator (every kind, easiest and hardest level) and three of them in Stella, not on a console, and their difficulty has not been tuned by players.
-- Scenes: one hero per scene; enemies do not shoot each other; chase follows one axis at a time (no path finding); no scrolling scenes.
+- Game maker games have been checked in the emulator (every kind, easiest and hardest level) and all ten in Stella, not on a console, and their difficulty has not been tuned by players.
+- Scenes: enemies do not shoot each other; chase follows one axis at a time (no path finding); scrolling is vertical only; a second joystick and a SaveKey need the same port.
 
 - AppImage: `make appimage` (packaging/make-appimage.sh) needs `linuxdeploy` and `appimagetool`. The script is written; the AppImage has not been built here. The `.deb` is built and tested.
 - Hardware run on a Harmony Encore with an AtariVox, paddles and a keyboard controller: the timings are matched against Stella and the built-in emulator, and the ARM budget against Space Hive's measurements, but this SDK has not been on a real console yet. The digital voice has been checked as data (samples, rates, AMPLITUDE) and not by ear on a console.

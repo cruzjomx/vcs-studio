@@ -64,10 +64,12 @@ int copy_tree(const char *src, const char *dst);
 int run_cmd(const char *fmt, ...);
 const char *sdk_root(void);       /* $A26_SDK or the install prefix */
 void path_prepend_self(void);     /* bundled tools first in PATH */
-const char *cc2600_headers(void); /* $CC2600_HEADERS or the install prefix */
+const char *cc2600_headers(void);
+int docs_open(const char *what, char *path, size_t n);
+ /* $CC2600_HEADERS or the install prefix */
 int write_png(const char *path, const unsigned char *rgb, int w, int h);
 
-#define A26_VERSION "2.2.0"
+#define A26_VERSION "2.3.0"
 #define A26_COPYRIGHT "(c) 2026 JCV Games"
 
 #endif

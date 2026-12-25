@@ -404,7 +404,7 @@ static int cmd_run(int argc, char **argv)
     if (cmd_build(argc, argv)) return 1;
     snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
     if (!flag(argc, argv, "--emu") && !run_cmd("command -v stella > /dev/null")) {
-        int avox = proj.avox || flag(argc, argv, "--avox");
+        int avox = proj.avox || (project_has_scenes(".") & SCENES_SAVE) || flag(argc, argv, "--avox");
         const char *lc = !strcmp(proj.controllers, "paddles") ? "-lc Paddles" : !strcmp(proj.controllers, "keypad") ? "-lc Keyboard" : "";
         return run_cmd("stella %s %s '%s'", lc, avox ? "-rc AtariVox" : "", rom);
     }
@@ -722,6 +722,7 @@ static int usage(void)
            "  voice file.wav [--rate n] preview a WAV as 4-bit digital speech\n"
            "  playfield list|preview|new   ready-made playfields: maze, rooms, bricks...\n"
            "  driver list|install|info|swap   CDFJ drivers: original or Open CDFJ\n"
+           "  docs [page|video]         opens the guide, a page of it or the video tutorial\n"
            "  doctor [--install]        check and install the toolchain\n"
            "  version\n", A26_VERSION, A26_COPYRIGHT);
     return 0;
@@ -785,6 +786,13 @@ int main(int argc, char **argv)
     argc--; argv++;
     if (!strcmp(c, "new")) return cmd_new(argc, argv);
     if (!strcmp(c, "play") && argc > 1 && argv[1][0] != '-') return cmd_play(argc, argv);
+    if (!strcmp(c, "docs")) {
+        char path[2400];
+        int r = docs_open(argc > 1 ? argv[1] : "guide", path, sizeof path);
+        if (r && !file_exists(path)) return fail("no page \"%s\" (a26 docs guide, quickstart, no-code, rad, manual, cookbook... or video)", argv[1]);
+        printf("%s\n", path);
+        return 0;
+    }
     if (!strcmp(c, "make")) return cmd_make(argc, argv);
     if (!strcmp(c, "library")) return cmd_library(argc, argv, file_exists("project.toml"));
     if (!strcmp(c, "doctor")) return cmd_doctor(argc, argv);

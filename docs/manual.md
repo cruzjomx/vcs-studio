@@ -24,7 +24,7 @@ New to the SDK? [Make a game without code](no-code.md) or follow the
 See the README for the package list. `a26 doctor` prints what it found:
 
 ```
-VCS Studio 2.2.0 (c) 2026 JCV Games
+VCS Studio 2.3.0 (c) 2026 JCV Games
   SDK      /usr/local/share/vcs-studio/sdk
   headers  /usr/local/share/vcs-studio/cc2600/headers
   cc2600             ok       C compiler and assembler for the 6507 (cruzjomx fork, 0.5 or later)
@@ -282,7 +282,8 @@ color.
 `missile_draw(m, x, y, h)` (up to 8 per frame, each at its own x),
 `missile_color(m, c)`.
 
-**Text**: `text48_draw(y, "SCORE0", color, scale)`, a 48-pixel line of 6
+**Text**: `number48_draw(y, value, digits, color, scale)` and
+`text48_draw(y, "SCORE0", color, scale)`, a 48-pixel line of 6
 characters across the middle; `logo_draw(a26_logos[LOGO_NAME], y)`, a
 48-pixel image with a color per line. Text and logos share 336 bytes per
 frame (6 per text scanline, 7 per logo line, three bands at most).
@@ -360,7 +361,7 @@ result before building.
 | `a26 play [file.bin]` | build and play in the [built-in emulator](player.md), or play a ROM |
 | `a26 run [--emu]` | build and play in Stella, or in the built-in emulator without it |
 | `a26 check [--frames n] [-v]` | scanlines, ARM time against the Harmony budget, ROM/RAM map, misaligned accesses; `-v` lists bad frames |
-| `a26 profile [--frames n] [--html f]` | ARM instructions per function and frame |
+| `a26 profile [--from n] [--frames n] [--html f]` | ARM instructions per function and frame |
 | `a26 shot [f.png] [--frames n] [--joy UDLRFS]` | screenshot after n frames with the given input (S presses RESET once) |
 | `a26 flash [dir]` | copy the ROM to a Harmony or PlusCart SD card |
 | `a26 watch` | rebuild whenever `src/`, `assets/` or `project.toml` change |
@@ -372,6 +373,7 @@ result before building.
 | `a26 import playfield f.png [--row-height h] [--wide]` | PNG 16 cells wide (or a multiple, or 40) to a playfield asset; `--wide` keeps 40 columns |
 | `a26 import logo f.png` | PNG 48 pixels wide (or a multiple), up to 48 lines, to a logo |
 | `a26 import song f.mid [--melody ch] [--bass ch]` | MIDI file to a song: highest voice as melody, lowest as bass |
+| `a26 docs [page]`, `a26 docs video` | open the [guide](guide.md), a page of it or the [video](video.md) |
 | `a26 doctor [--install]` | check and install the toolchain |
 
 `check` and `profile` drive the game with a bot (directions, fire, RESET

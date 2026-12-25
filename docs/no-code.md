@@ -9,11 +9,12 @@ Open **VCS Studio**. The first page is the game maker:
 
 ![The game maker](img/game-maker.png)
 
-1. **What kind of game?** The seven kinds are below.
+1. **What kind of game?** The ten kinds are below.
 2. **Who is in it?** Click the hero, the enemy and the item.
 3. **How does it look and sound?** A set of colors and a song.
 4. **How long and how hard?** One to five levels; each level is harder than
-   the one before.
+   the one before. Tick *One or two players together* and *Keep the best
+   scores* if you want them.
 5. **Its name.**
 
 The picture on the right is the first level as it will be. *Another
@@ -23,7 +24,7 @@ everything.
 **Make the game and play** writes the game, builds it and starts it:
 arrows move, Space is fire (and jump), F1 is RESET.
 
-![The seven kinds of games](img/maker-games.png)
+![The ten kinds of games](img/maker-games.png)
 
 | Kind | How it is played | How a level is won |
 |---|---|---|
@@ -33,6 +34,9 @@ arrows move, Space is fire (and jump), F1 is RESET.
 | Catch | left and right | reach the score; the falling things speed up near the end |
 | Hunt | walk and shoot where you look | destroy every enemy |
 | Survive | fly and shoot | stay alive until time runs out |
+| River | fly up a river that scrolls, shoot | reach the end |
+| Climb | jump up a tower three screens high | touch the coin at the top |
+| Duel | two players, shoot where you look | the first to five hits |
 | Crossing | walk through the traffic | reach the house |
 
 ## 2. Change it
@@ -78,7 +82,23 @@ More ideas:
 
 Every condition and action is in the [scene guide](rad.md#rules-when-this-do-that).
 
-## 4. Take the .bin
+## 4. Two players, long levels, best scores
+
+In the *Scene* part of the editor:
+
+- *Players*: `coop` (one or two together, chosen on the title screen) or
+  `versus` (two, each with a score). A second hero appears; drag it to its
+  place.
+- *Scrolls*: `up`, `down` or `follow`, for a playfield taller than the screen.
+  *Look at line* walks along the level.
+- *Keep the best scores*: the table of the five best, with initials, in an
+  AtariVox or SaveKey.
+
+The guide has a chapter on each: [two players](guide.md#7-two-players),
+[levels that scroll](guide.md#8-levels-that-scroll),
+[best scores](guide.md#9-the-best-scores).
+
+## 5. Take the .bin
 
 **Play in a window** opens the game in the [built-in emulator](player.md),
 and **Save the .bin...** builds the game and writes the cartridge where you
@@ -92,6 +112,7 @@ plays the game with a robot and says whether a real console keeps up.
 a26 make list                                       # kinds of games
 a26 make caves --game maze --hero cat --enemy bat --item star \
          --levels 4 --difficulty hard --colors lava --out caves.bin
+a26 make twins --game river --two-players --save-scores
 a26 library list                                    # sprites, sounds, songs
 a26 export ~/caves.bin                              # inside a project
 ```
