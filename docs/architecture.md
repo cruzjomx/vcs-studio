@@ -12,7 +12,7 @@
                  |                          |                  |
                  |        sdk/arm/*.c + assets.c + src/*.c --arm-none-eabi-gcc--> build/arm.bin
                  |                                                                   |
-                 +------------------- dasm (INCBIN driver + arm.bin) <---------------+
+                 +------------------- cc2600 (INCBIN driver + arm.bin) <-------------+
                                               |
                                        build/<name>.bin (32 KB CDFJ)
 ```

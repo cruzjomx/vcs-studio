@@ -206,6 +206,9 @@ void edit_sprite(asset *a)
     if (mu_button(ui, "Clear")) { memset(a->gfx[a->frame_sel], 0, MAX_HEIGHT); a->dirty = 1; }
     static char png[256];
     import_row(a, "PNG strip", png, sizeof png, import_sprite_png);
+    mu_layout_row(ui, 2, (int[]){ 70, 160 }, 0);
+    mu_label(ui, "Library");
+    if (mu_button(ui, "Ready-made sprites...")) library_open(a);
 
     mu_layout_row(ui, 4, (int[]){ 60, 90, 60, 90 }, 0);
     mu_label(ui, "Height");
@@ -386,6 +389,7 @@ void edit_sfx(asset *a)
     }
     if (mu_button(ui, "- frame") && a->nsfx > 1) { a->nsfx--; a->dirty = 1; }
     mu_label(ui, "one row per frame (1/60 s)");
+    library_row(a);
 
     mu_layout_row(ui, 2, (int[]){ 330, -1 }, -1);
     mu_begin_panel(ui, "sfxrows");
@@ -461,6 +465,7 @@ static void transpose(asset *a, event *ev, int n, int by)
 void edit_song(asset *a)
 {
     static char env[160], order[400], midi[256];
+    library_row(a);
     pattern *p = &a->pat[a->pat_sel < a->npat ? a->pat_sel : 0];
     mu_layout_row(ui, 7, (int[]){ 70, 70, 60, 80, 70, 70, -1 }, 0);
     if (mu_button(ui, "Play")) snd_play_song(a);

@@ -1,0 +1,15 @@
+{
+  "type": "scene", "name": "one", "title": "ONE", "start": true, "background": "0x84",
+  "actors": [
+    { "name": "hero", "sprite": "dot", "behavior": "player", "x": 40, "y": 60 },
+    { "name": "key", "sprite": "dot", "role": "decor", "x": 40, "y": 60 },
+    { "name": "door", "sprite": "dot", "role": "decor", "x": 100, "y": 60, "color": "0x46" }
+  ],
+  "rules": [
+    { "when": "touch", "who": "key", "do": "destroy", "target": "key" },
+    { "when": "touch", "who": "key", "do": "add_score", "value": 300 },
+    { "when": "score", "n": 300, "do": "background", "value": "0x44" },
+    { "when": "left", "who": "key", "n": 0, "do": "destroy", "target": "door" },
+    { "when": "every", "n": 2, "do": "go_to", "name": "two" }
+  ]
+}

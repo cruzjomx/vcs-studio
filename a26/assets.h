@@ -23,6 +23,14 @@ int voice_encode(const char *wav, int rate, uint8_t **out, size_t *len, char *er
 /* Writes a WAV of how an encoded sample sounds. */
 int voice_preview(const char *path, const uint8_t *d, size_t n, int rate);
 /* Writes build/a26_config.h from the project settings. */
+/* names used in scene assets, in the order of the enums of a26.h */
+extern const char *const scene_behaviors[], *const scene_roles[], *const scene_wins[], *const scene_shots[],
+                  *const scene_sounds[], *const rule_whens[], *const rule_dos[];
+/* what a rule needs besides its condition and its action */
+int rule_needs_who(int when);
+int rule_needs_n(int when);
+int rule_needs_target(int act);
+int project_has_scenes(const char *dir);
 int config_write(const char *path, const a26_project *p);
 
 #endif

@@ -1,0 +1,11 @@
+{
+  "type": "scene", "name": "two", "title": "TWO", "background": "0xC4", "win": "time", "time": 1,
+  "actors": [
+    { "name": "hero", "sprite": "dot", "behavior": "platform", "x": 40, "y": 60 },
+    { "name": "row", "sprite": "dot", "role": "enemy", "behavior": "march", "x": 20, "y": 30, "count": 6, "sx": 16 }
+  ],
+  "rules": [
+    { "when": "start", "do": "add_lives", "value": 2 },
+    { "when": "start", "do": "background", "value": "0x64" }
+  ]
+}

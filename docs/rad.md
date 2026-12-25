@@ -10,7 +10,9 @@ Studio (or in a JSON file) and the scene engine of the runtime plays it:
 - shots, score, lives, time limit, the score line and the lives left,
 - losing a life, winning (next scene), game over and starting again.
 
-A complete game is two lines of C:
+A project with scenes needs no C at all: the runtime plays the first scene
+(the one with *The game starts here*). With code of your own, a complete
+game is two lines:
 
 ```c
 #include "assets.h"
@@ -50,11 +52,15 @@ and your own rules go in one function, `on_scene_event()` (see below).
 | `chase` | walks toward the hero, one axis at a time | gets stuck behind long walls: that is the fun |
 | `random` | wanders, new direction every half second | good in mazes |
 | `fall` | falls; with *respawn* it starts again at the top | rain of objects |
+| `platform` | runs left/right and jumps (up, or fire if it does not shoot), about 36 lines high | the playfield is solid from above: it jumps up through ledges |
+| `march` | all of them in formation: sideways, down at the edges, faster as they fall | if one reaches the hero's line, a life is lost |
 
 *Speed* is pixels per frame (1-8); `chase` moves every other frame.
 *Stops at walls* makes the playfield solid for that actor (on by default
 when the scene's *Walls block actors* is on; `fall` and `paddle` ignore
-walls).
+walls). `patrol_h` on a ledge turns where the ledge ends.
+
+*Hits needed* is how many shots destroy an enemy.
 
 ## Roles: what touching an actor does
 
@@ -88,7 +94,49 @@ frame out of 256, up to three shots, missile 1). `up`, `down`, `facing`
 (the way the actor last moved) or `aimed` (toward the hero, enemies only).
 Shots stop at walls.
 
-## Your own rules: on_scene_event()
+## Rules: when this, do that
+
+Up to 16 rules per scene, edited under the picture of the scene. In the
+file they are `"rules"`:
+
+```json
+"rules": [
+  { "when": "touch", "who": "key", "do": "destroy", "target": "key" },
+  { "when": "touch", "who": "key", "do": "destroy", "target": "door" },
+  { "when": "score", "n": 500, "do": "add_lives", "value": 1 }
+]
+```
+
+| `when` | Fires | Needs |
+|---|---|---|
+| `start` | when the scene starts | |
+| `touch` | when the hero starts touching an actor | `who` (none: any) |
+| `shot` | when a shot of the hero destroys an enemy | `who` (none: any) |
+| `fire` | when fire is pressed | |
+| `die` | when a life is lost | |
+| `every` | every `n` seconds | `n` |
+| `score` | once, when the score reaches `n` | `n` |
+| `time_left` | when `n` seconds are left | `n` |
+| `left` | once, when `n` or fewer of `who` are left | `who`, `n` |
+
+| `do` | Effect | Needs |
+|---|---|---|
+| `add_score`, `add_lives`, `add_time` | adds `value` (it can be negative) | `value` |
+| `win`, `lose_life` | ends the scene, or takes a life | |
+| `go_to` | plays another scene | `name` |
+| `spawn` | brings in one more actor; `value` 1: anywhere, 0: at its place | `target` |
+| `destroy` | removes the actors of that name | `target` |
+| `faster` | adds `value` to their speed | `target`, `value` |
+| `move_as` | changes how they move | `target`, `name` (a behavior) |
+| `look_like` | changes their sprite | `target`, `name` (a sprite) |
+| `sound`, `say`, `music` | plays a sound, a phrase or a song (no name: silence) | `name` |
+| `background`, `walls` | changes the color; `walls` -1 removes the walls | `value` |
+| `message` | shows six characters for a second and a half | `text` |
+
+Rules run after `on_scene_event()`, in order, and not at all when it
+returns 1.
+
+## Your own rules in C: on_scene_event()
 
 ```c
 int on_scene_event(int event, a26_actor *a, a26_actor *b)
@@ -153,6 +201,9 @@ Mistakes are reported by name when you build, for instance
 
 - 24 actors alive at once (copies count), 24 kinds per scene, 32 scenes.
 - More than `max_sprites` sprites on screen flicker (project settings).
+- Equal actors on the same line 16, 32 or 64 pixels apart are drawn as
+  copies of one sprite: a row of six takes two sprites and does not flicker.
+- The engine takes 434 bytes of display data; with PAL use 220 visible lines.
 - The score line takes one of the three 48-pixel text bands; the title
   and game over screens use the other two.
 - Typical cost: 60-70% of the ARM time with ten actors in a maze. `a26

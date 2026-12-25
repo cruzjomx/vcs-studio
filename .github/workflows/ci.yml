@@ -16,11 +16,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential libsdl2-dev libsdl2-ttf-dev libunicorn-dev \
             gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core doxygen
-      - name: cc2600 and dasm
-        run: |
-          cargo install --path third_party/cc2600
-          git clone --depth 1 https://github.com/dasm-assembler/dasm /tmp/dasm
-          make -C /tmp/dasm && sudo install -m 755 /tmp/dasm/bin/dasm /usr/local/bin/
       - name: Build
         run: make
       - name: Test

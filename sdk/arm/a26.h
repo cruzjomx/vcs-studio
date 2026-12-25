@@ -334,13 +334,14 @@ void *a26_extra_ram(int *size);
  *  A scene asset describes a screen of a game: playfield, colors, actors
  *  with a behavior and a role, rules to win and lose, sounds and music. The
  *  engine runs it: title screen, play, losing a life, next scene, game over.
- *  A whole game can be `on_init() { scene_start(0); }` and
- *  `on_vblank() { scene_run(); }`; on_scene_event() changes what happens.
+ *  A project with scenes needs no C at all: without an on_vblank() of its
+ *  own the runtime calls scene_run(). With code, call scene_run() from
+ *  on_vblank(); on_scene_event() changes what happens.
  *  @{ */
 /** Behaviors: how an actor moves. */
 enum {
     B_STATIC, B_PLAYER, B_PLAYER_H, B_PLAYER_V, B_PADDLE, B_PATROL_H, B_PATROL_V,
-    B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_BEHAVIORS
+    B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_PLATFORM, B_MARCH, B_BEHAVIORS
 };
 /** Roles: what touching an actor does. */
 enum { R_HERO, R_ENEMY, R_ITEM, R_GOAL, R_DECOR, R_ROLES };
@@ -364,9 +365,32 @@ typedef struct {
     uint8_t fire_rate;         /**< enemies: chance per frame out of 256 */
     uint8_t color;             /**< 0 = sprite colors */
     uint16_t points;
-    uint8_t flags;             /**< ACTOR_RESPAWN, ACTOR_ANIMATE, ACTOR_SOLID */
+    uint8_t flags;             /**< ACTOR_RESPAWN, ACTOR_ANIMATE, ACTOR_WALLS */
+    uint8_t hits;              /**< shots an enemy takes, 1 = one */
 } a26_actor_def;
 enum { ACTOR_RESPAWN = 1, ACTOR_ANIMATE = 2, ACTOR_WALLS = 4 };
+
+/** Rules: "when this happens, do that". The runtime runs them after
+ *  on_scene_event(). */
+enum {
+    WHEN_START, WHEN_TOUCH, WHEN_SHOT, WHEN_FIRE, WHEN_DIE,   /**< who: actor definition */
+    WHEN_EVERY,                /**< every n seconds */
+    WHEN_SCORE,                /**< once, when the score reaches n */
+    WHEN_TIME_LEFT,            /**< when n seconds are left */
+    WHEN_LEFT                  /**< once, when n of who are left */
+};
+enum {
+    DO_SCORE, DO_LIVES, DO_TIME, DO_WIN, DO_LOSE, DO_GOTO, DO_SPAWN, DO_DESTROY, DO_SPEED,
+    DO_MOVE, DO_SPRITE, DO_SOUND, DO_SAY, DO_MUSIC, DO_BACKGROUND, DO_WALLS, DO_MESSAGE
+};
+typedef struct {
+    uint8_t when, who;         /**< WHEN_*, actor definition (0xFF: any) */
+    uint16_t n;
+    uint8_t act, target;       /**< DO_*, actor definition */
+    int16_t value;
+    const char *text;          /**< DO_MESSAGE, up to 6 characters */
+} a26_rule;
+#define A26_MAX_RULES 16
 
 typedef struct {
     const a26_actor_def *actors;
@@ -385,8 +409,12 @@ typedef struct {
     uint16_t win_score;
     int8_t sfx[SND_COUNT];             /**< -1 = silent */
     const char *title;                 /**< up to 6 characters, title screen */
+    const a26_rule *rules;
+    uint8_t nrules;
 } a26_scene;
 extern const a26_scene *const a26_scenes[];
+/** The scene the game starts with ("start": true, or the first one). */
+extern const int a26_first_scene;
 
 /** A live actor (up to A26_MAX_ACTORS). */
 typedef struct {
@@ -397,6 +425,8 @@ typedef struct {
     uint8_t frame, timer;
     uint8_t w, h;
     uint8_t sprite, behavior, role;
+    uint8_t speed, hits;
+    uint8_t touching;          /**< the hero touched it in the last frame */
 } a26_actor;
 #define A26_MAX_ACTORS 24
 
@@ -404,7 +434,8 @@ typedef struct {
 void scene_start(int id);
 /** Loads scene id and plays it at once, keeping score and lives. */
 void scene_play(int id);
-/** Runs the current scene one frame: call it from on_vblank(). */
+/** Runs the current scene one frame: call it from on_vblank(). Starts the
+ *  first scene if none was started. */
 void scene_run(void);
 int scene_now(void);
 /** Score and lives of the game in progress. */

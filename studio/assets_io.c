@@ -13,13 +13,6 @@
 
 static const char *kind_name[] = { "sprite", "playfield", "sfx", "song", "phrase", "logo", "scene" };
 
-const char *const scene_behaviors[] = { "static", "player", "player_h", "player_v", "paddle", "patrol_h", "patrol_v",
-                                        "bounce", "chase", "random", "fall", NULL };
-const char *const scene_roles[] = { "hero", "enemy", "item", "goal", "decor", NULL };
-const char *const scene_wins[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", NULL };
-const char *const scene_shots[] = { "none", "up", "down", "facing", "aimed", NULL };
-const char *const scene_sounds[] = { "shoot", "pickup", "hit", "die", "win", "start", NULL };
-
 static int index_of(const char *const *names, const char *v, int def)
 {
     for (int i = 0; v && names[i]; i++) if (!strcmp(names[i], v)) return i;
@@ -153,13 +146,28 @@ int asset_load(asset *a, const char *path)
         sc->time = json_int(j, "time", 0);
         sc->hud = json_int(j, "hud", 1);
         sc->walls = json_int(j, "walls", 1);
+        sc->start = json_int(j, "start", 0);
+        const jval *rl = json_get(j, "rules");
+        for (int i = 0; rl && rl->type == J_ARR && i < rl->n && sc->nrules < MAX_RULES; i++) {
+            const jval *o = &rl->kids[i];
+            scene_rule *r = &sc->rules[sc->nrules++];
+            r->when = index_of(rule_whens, json_str(o, "when", "start"), 0);
+            r->act = index_of(rule_dos, json_str(o, "do", "add_score"), 0);
+            r->n = json_int(o, "n", 1);
+            r->value = json_int(o, "value", r->act <= 2 || r->act == 8 ? 1 : 0);
+            r->color = (uint8_t)(r->value & 0xFE);
+            snprintf(r->who, sizeof r->who, "%s", json_str(o, "who", ""));
+            snprintf(r->target, sizeof r->target, "%s", json_str(o, "target", ""));
+            snprintf(r->name, sizeof r->name, "%s", json_str(o, "name", ""));
+            snprintf(r->text, sizeof r->text, "%s", json_str(o, "text", ""));
+        }
         for (int i = 0; act && act->type == J_ARR && i < act->n && sc->nactors < MAX_ACTORS; i++) {
             const jval *o = &act->kids[i];
             scene_actor *x = &sc->actors[sc->nactors++];
             snprintf(x->name, sizeof x->name, "%s", json_str(o, "name", ""));
             snprintf(x->sprite, sizeof x->sprite, "%s", json_str(o, "sprite", ""));
             x->behavior = index_of(scene_behaviors, json_str(o, "behavior", "static"), 0);
-            x->role = index_of(scene_roles, json_str(o, "role", x->behavior >= 1 && x->behavior <= 4 ? "hero" : "enemy"), 1);
+            x->role = index_of(scene_roles, json_str(o, "role", (x->behavior >= 1 && x->behavior <= 4) || x->behavior == 11 ? "hero" : "enemy"), 1);
             x->shoot = index_of(scene_shots, json_str(o, "shoot", "none"), 0);
             x->count = json_int(o, "count", 1);
             x->x = json_int(o, "x", 76); x->y = json_int(o, "y", 90);
@@ -171,6 +179,7 @@ int asset_load(asset *a, const char *path)
             x->respawn = json_int(o, "respawn", 0);
             x->animate = json_int(o, "animate", 0);
             x->walls = json_int(o, "walls", -1);
+            x->hits = json_int(o, "hits", 1);
         }
     } else if (k == A_SFX) {
         const jval *fr = json_get(j, "frames");
@@ -314,6 +323,7 @@ int asset_save(asset *a)
     } else if (a->kind == A_SCENE) {
         const scene_def *sc = &a->sc;
         fprintf(f, "  \"title\": \"%s\",\n  \"background\": \"0x%02X\",\n  \"pf_color\": \"0x%02X\",\n", sc->title, sc->bg, sc->pf_color);
+        if (sc->start) fprintf(f, "  \"start\": true,\n");
         if (sc->playfield[0]) fprintf(f, "  \"playfield\": \"%s\",\n  \"pf_y\": %d,\n", sc->playfield, sc->pf_y);
         fprintf(f, "  \"pf_mode\": \"%s\",\n", sc->reflect ? "reflect" : "repeat");
         if (sc->pf0) fprintf(f, "  \"pf0\": \"0x%02X\",\n", sc->pf0);
@@ -342,12 +352,28 @@ int asset_save(asset *a)
                     x->x, x->y, x->count, x->sx, x->sy, x->speed, x->points);
             if (x->shoot) fprintf(f, ", \"shoot\": \"%s\", \"fire_rate\": %d", scene_shots[x->shoot], x->fire_rate);
             if (x->color) fprintf(f, ", \"color\": \"0x%02X\"", x->color);
+            if (x->hits > 1) fprintf(f, ", \"hits\": %d", x->hits);
             if (x->respawn) fprintf(f, ", \"respawn\": true");
             if (x->animate) fprintf(f, ", \"animate\": true");
             if (x->walls >= 0) fprintf(f, ", \"walls\": %s", x->walls ? "true" : "false");
             fprintf(f, " }%s\n", i + 1 < sc->nactors ? "," : "");
         }
-        fprintf(f, "  ]\n");
+        fprintf(f, "  ]%s\n", sc->nrules ? "," : "");
+        if (sc->nrules) fprintf(f, "  \"rules\": [\n");
+        for (int i = 0; i < sc->nrules; i++) {
+            const scene_rule *r = &sc->rules[i];
+            fprintf(f, "    { \"when\": \"%s\"", rule_whens[r->when]);
+            if (rule_needs_who(r->when) && r->who[0]) fprintf(f, ", \"who\": \"%s\"", r->who);
+            if (rule_needs_n(r->when)) fprintf(f, ", \"n\": %d", r->n);
+            fprintf(f, ", \"do\": \"%s\"", rule_dos[r->act]);
+            if (rule_needs_target(r->act)) fprintf(f, ", \"target\": \"%s\"", r->target);
+            if (r->act <= 2 || r->act == 6 || r->act == 8) fprintf(f, ", \"value\": %d", r->value);
+            if (r->act == 14 || r->act == 15) fprintf(f, ", \"value\": \"0x%02X\"", r->color);
+            if (r->act == 5 || (r->act >= 9 && r->act <= 13)) fprintf(f, ", \"name\": \"%s\"", r->name);
+            if (r->act == 16) fprintf(f, ", \"text\": \"%s\"", r->text);
+            fprintf(f, " }%s\n", i + 1 < sc->nrules ? "," : "");
+        }
+        if (sc->nrules) fprintf(f, "  ]\n");
     } else if (a->kind == A_PHRASE) {
         fprintf(f, "  \"text\": \"%s\",\n", a->text);
         if (a->wav[0]) fprintf(f, "  \"wav\": \"%s\",\n  \"rate\": %d,\n", a->wav, a->rate);

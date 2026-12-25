@@ -20,7 +20,7 @@ Depends: libsdl2-2.0-0, libsdl2-ttf-2.0-0, libunicorn2 | libunicorn1, gcc-arm-no
 Recommends: stella
 Description: Atari 2600 development in C with CDFJ and AtariVox
  The a26 tool, the CDFJ kernel and ARM runtime, templates and the
- VCS Studio editor. Needs cc2600 and dasm (a26 doctor --install).
+ VCS Studio editor. Includes the cc2600 compiler and assembler.
 CTRL
 dpkg-deb --build --root-owner-group "$PKG" > /dev/null
 echo "$PKG.deb"

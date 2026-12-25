@@ -1,0 +1,105 @@
+# Making a game without code
+
+From nothing to a cartridge file (`.bin`) with the mouse. The game is made
+of scenes, sprites and sounds; there is no program to write.
+
+## 1. Make it
+
+Open **VCS Studio**. The first page is the game maker:
+
+![The game maker](img/game-maker.png)
+
+1. **What kind of game?** The seven kinds are below.
+2. **Who is in it?** Click the hero, the enemy and the item.
+3. **How does it look and sound?** A set of colors and a song.
+4. **How long and how hard?** One to five levels; each level is harder than
+   the one before.
+5. **Its name.**
+
+The picture on the right is the first level as it will be. *Another
+arrangement* draws other mazes, ledges and positions; *Surprise me* chooses
+everything.
+
+**Make the game and play** writes the game, builds it and starts it:
+arrows move, Space is fire (and jump), F1 is RESET.
+
+![The seven kinds of games](img/maker-games.png)
+
+| Kind | How it is played | How a level is won |
+|---|---|---|
+| Maze | walk the corridors | collect everything |
+| Invaders | left, right and shoot | destroy the formation before it lands |
+| Platform | run and jump between ledges | collect everything |
+| Catch | left and right | reach the score; the falling things speed up near the end |
+| Hunt | walk and shoot where you look | destroy every enemy |
+| Survive | fly and shoot | stay alive until time runs out |
+| Crossing | walk through the traffic | reach the house |
+
+## 2. Change it
+
+The game opens in the editor. Nothing the maker chose is fixed:
+
+- **Move things**: click `level1` under *Scenes* and drag the actors.
+- **Add things**: *Library...* and click a sprite. Heroes become the player
+  if there is none, enemies patrol, items give points, doors and flags win
+  the scene. Then drag it to its place.
+- **Change what they do**: select an actor; *Moves* is how it moves, *Is*
+  what touching it does. The line at the bottom explains the choice.
+- **Draw**: click a sprite and paint it, or replace it from the library.
+- **Add levels**: *New asset*, type a name, *Scene*. In the last level
+  choose the new one in *Next scene*.
+- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) work in every asset editor.
+
+**Play from this scene** starts at the level you are editing.
+
+![The library](img/library.png)
+
+## 3. Your own rules
+
+Under the picture of the scene is the list of rules: *when* something
+happens, *do* something. A key and a door:
+
+> When the hero touches **key** → remove **key**
+> When the hero touches **key** → remove **door**
+
+Both rules run, first to last. *Remove* takes every actor of that name; when
+the rule is about the same name it was started by, only the one touched.
+
+More ideas:
+
+| When | Do |
+|---|---|
+| the score reaches 500 | add lives 1 |
+| every 15 seconds | bring in **ghost**, anywhere |
+| few are left of **coins**: 2 | change speed of **guards** +1 |
+| seconds left are 10 | show message HURRY |
+| a shot destroys **boss** | go to scene **ending** |
+| the hero touches **potion** | change look of **hero** to giant |
+
+Every condition and action is in the [scene guide](rad.md#rules-when-this-do-that).
+
+## 4. Take the .bin
+
+**Save the .bin...** builds the game and writes the cartridge where you
+say. That file plays in Stella and on a console with a Harmony or
+PlusCart; *Copy to a cartridge SD card* puts it on the card. **Check**
+plays the game with a robot and says whether a real console keeps up.
+
+## From the command line
+
+```
+a26 make list                                       # kinds of games
+a26 make caves --game maze --hero cat --enemy bat --item star \
+         --levels 4 --difficulty hard --colors lava --out caves.bin
+a26 library list                                    # sprites, sounds, songs
+a26 export ~/caves.bin                              # inside a project
+```
+
+## When you want more
+
+*Add C code* (under *Code*) writes a small `game.c` that runs the same
+scenes and has a function, `on_scene_event()`, for what rules cannot say.
+See the [scene guide](rad.md) and the [cookbook](cookbook.md).
+
+---
+(c) 2026 JCV Games

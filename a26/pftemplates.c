@@ -23,6 +23,7 @@ static const pft_info infos[] = {
     { "rooms",     "four rooms joined by doors", 8, 21 },
     { "maze",      "random maze, corridors fit 8x8 sprites (seed)", 4, 41 },
     { "platforms", "ledges with gaps for a platform game", 8, 21 },
+    { "ledges",    "random ledges, each one a jump above the last (seed)", 8, 21 },
     { "bricks",    "rows of bricks for a breakout game", 4, 42 },
     { "court",     "top and bottom walls, dashed center line (pong)", 4, 42 },
     { "road",      "road edges and lane marks for vertical scrolling", 8, 21 },
@@ -140,6 +141,18 @@ int pft_make(int t, int wide, unsigned seed, uint64_t *rows, int *row_height)
             int x0 = (k & 1) ? 0 : (wide ? 12 : 6), len = wide ? 14 : 7;
             hline(y, x0, x0 + len - 1 > last ? last : x0 + len - 1);
             if (wide) { int x1 = (k & 1) ? 24 : 2; hline(y, x1, x1 + 10); }
+        }
+    } else if (!strcmp(n, "ledges")) {
+        /* the mirrored half doubles every ledge; 40 columns: one per side */
+        hline(H - 1, 0, last);
+        int prev = -1;
+        for (int y = H - 4; y > 3; y -= 3) {
+            static const int from[4] = { 0, 3, 6, 9 };
+            int k;
+            do k = (int)(rnd() & 3); while (k == prev);
+            prev = k;
+            hline(y, from[k] + (wide ? 2 : 0), from[k] + (wide ? 2 : 0) + 6);
+            if (wide) { int q = 31 - from[(k + 1 + (int)(rnd() % 3)) & 3]; hline(y, q, q + 6); }
         }
     } else if (!strcmp(n, "bricks")) {
         hline(0, 0, last);

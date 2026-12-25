@@ -8,7 +8,8 @@
 # derives from the display variables of the 6507 kernel):
 #   1. cc2600   sdk/6507/a26_kernel.c -> build/cart.a + build/cart_cdfj_layout.h
 #   2. gcc      sdk/arm/*.c src/*.c build/assets.c -> build/arm.bin
-#   3. dasm     build/cart.a (INCBINs the driver and arm.bin) -> build/NAME.bin
+#   3. cc2600   build/cart.a (INCBINs the driver and arm.bin) -> build/NAME.bin
+#               with its built-in assembler; A26_ASM=dasm uses dasm instead
 #
 # (c) 2026 JCV Games
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -17,7 +18,7 @@ NAME        ?= game
 A26_SDK     ?= /usr/local/share/vcs-studio/sdk
 CC2600      ?= cc2600
 CC2600_INC  ?= /usr/local/share/vcs-studio/cc2600/headers
-DASM        ?= dasm
+A26_ASM     ?=
 TOOLCHAIN   ?= arm-none-eabi
 B           := build
 
@@ -53,9 +54,9 @@ $(B)/arm.bin: $(B)/arm.elf
 	@$(OBJCOPY) -O binary -S $< $@
 
 $(B)/$(NAME).bin: $(B)/cart.a $(B)/arm.bin $(B)/a26_config.asm
-	@$(DASM) $(B)/cart.a -f3 -o$@ -l$(B)/cart.lst -s$(B)/cart.sym > $(B)/dasm.log || \
-	    (cat $(B)/dasm.log; rm -f $@; false)
-	@grep -i "free" $(B)/dasm.log || true
+	@$(CC2600) --assemble $(B)/cart.a -v $(if $(filter dasm,$(A26_ASM)),--dasm) -o $@ \
+	    --listing $(B)/cart.lst --symbols $(B)/cart.sym > $(B)/asm.log || (rm -f $@; false)
+	@grep -i "free" $(B)/asm.log || true
 
 clean:
 	rm -rf $(B)

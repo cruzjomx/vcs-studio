@@ -159,7 +159,7 @@ void player_panel(void)
     if (!running) return;
     if (!paused) step();
     else if (step_req == 2) { step(); step_req = 0; }
-    if (mu_begin_window_ex(ui, "Player", mu_rect(560, 10, 700, 780), 0)) {
+    if (popup("Player", mu_rect(560, 10, 700, 780))) {
         mu_Container *cnt = mu_get_current_container(ui);
         if (!cnt->open) { player_close(); mu_end_window(ui); return; }
         mu_layout_row(ui, 1, (int[]){ -1 }, 0);

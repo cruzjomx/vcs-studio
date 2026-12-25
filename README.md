@@ -15,6 +15,16 @@ cd mygame
 a26 run
 ```
 
+No C needed to begin: open VCS Studio, choose the kind of game, the hero and
+the enemies, and press *Make the game and play*. The result is a `.bin`
+cartridge ([no code](docs/no-code.md)), or in one command:
+
+```
+a26 make caves --game maze --hero cat --enemy bat --out caves.bin
+```
+
+![The game maker](docs/img/game-maker.png)
+
 New to it? The [quick start](docs/quickstart.md) gets you from nothing to
 a game you changed yourself in fifteen minutes; with **scenes** a whole
 game is made in the editor, without writing its logic.
@@ -33,10 +43,10 @@ game is made in the editor, without writing its logic.
 
 | Part | What it does |
 |---|---|
-| `a26` | One command for the whole workflow: `new`, `build`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `playfield`, `driver`, `kernel eject`, `voice`, `doctor`; plain-language hints for slow code and hardware limits |
-| `sdk/6507` | The 6507 kernel, compiled by [cc2600](https://github.com/cruzjomx/cc2600): band kernel with per-band P0/P1 and missile/ball repositioning, 48-pixel text and logo lines, symmetric or asymmetric playfield, optional per-line colors, paddles and keyboard controller, TIA audio and CDFJ digital samples, AtariVox serial and SaveKey I2C |
+| `a26` | One command for the whole workflow: `make`, `new`, `build`, `export`, `library`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `playfield`, `driver`, `kernel eject`, `voice`, `doctor`; plain-language hints for slow code and hardware limits |
+| `sdk/6507` | The 6507 kernel, compiled and assembled by [cc2600](https://github.com/cruzjomx/cc2600) (no external assembler): band kernel with per-band P0/P1 and missile/ball repositioning, 48-pixel text and logo lines, symmetric or asymmetric playfield, optional per-line colors, paddles and keyboard controller, TIA audio and CDFJ digital samples, AtariVox serial and SaveKey I2C |
 | `sdk/arm` | The runtime your game links with: a scene engine that plays whole games from scene assets (behaviors, roles, shots, score, lives, levels), sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
-| `studio/` | VCS Studio, the graphical editor: start screen with examples, project settings, visual scene editor (drag and drop actors, behaviors, rules), sprites, playfields (16 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
+| `studio/` | VCS Studio, the graphical editor: start screen with examples, project settings, game maker (a complete game with a few clicks), library of ready-made sprites, sounds and songs, visual scene editor (drag and drop actors, behaviors, "when this, do that" rules), undo, sprites, playfields (16 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
 | `emu/` | Headless emulator (6507 + TIA + RIOT + CDFJ, ARM on Unicorn, AtariVox and SaveKey model, paddles, keyboard controller, NTSC and PAL palettes) used by `check`, `profile`, `shot`, the tests and the player |
 | `templates/` | `rad` (scenes, no game logic), `collect`, `shooter`, `platformer`, `pong` (paddles), `breakout` (40-column playfield), `racer` (scrolling), `blank` |
 | Drivers | the original CDFJ driver, or Open CDFJ installed with `a26 driver install` ([drivers](docs/drivers.md)) |
@@ -67,19 +77,18 @@ Hive measurements on a Harmony Encore ([case study](docs/case-study-space-hive.m
 ## Install
 
 Requirements: a C compiler, `make`, SDL2, SDL2_ttf, Unicorn, the ARM
-toolchain, Rust (for cc2600) and dasm. On Debian/Ubuntu:
+toolchain and Rust (for cc2600). On Debian/Ubuntu:
 
 ```
 sudo apt install build-essential libsdl2-dev libsdl2-ttf-dev libunicorn-dev \
                  gcc-arm-none-eabi libnewlib-arm-none-eabi fonts-dejavu-core stella
 git clone --recursive https://github.com/cruzjomx/vcs-studio
 cd vcs-studio
-cargo install --path third_party/cc2600     # the 6507 C compiler (submodule)
-make && sudo make install
+make && sudo make install     # also builds cc2600, the 6507 compiler and assembler
 a26 doctor            # checks everything; a26 doctor --install fetches what is missing
 ```
 
-`a26 doctor --install` also builds dasm from source if it is not installed.
+The `.deb` includes cc2600, so nothing else has to be built.
 Prebuilt `.deb` packages are on the
 [releases page](https://github.com/cruzjomx/vcs-studio/releases).
 
@@ -105,6 +114,7 @@ then read the [manual](docs/manual.md).
 
 ## Documentation
 
+- [A game without code](docs/no-code.md)
 - [Quick start](docs/quickstart.md)
 - [Scenes (RAD)](docs/rad.md)
 - [Playfield templates](docs/playfields.md)

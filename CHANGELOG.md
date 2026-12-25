@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.0 - 2026-12-25
+
+From nothing to a `.bin` with the mouse, and one program less to install.
+
+- **Game maker**: first page of VCS Studio and `a26 make`. Choose the kind of game (maze, invaders, platform, catch, hunt, survive, crossing), hero, enemy, item, colors, song, levels and difficulty, with a live preview of every level; it writes the project, builds the cartridge and plays it. No C file.
+- **No external assembler**: cc2600 0.5 writes the cartridge itself; dasm is not needed. The ROMs are the same byte by byte. The `.deb` includes cc2600. `A26_ASM=dasm` keeps the old path. Assembler errors name the function.
+- **Games without code**: a project with scenes and no `src/*.c` builds and plays. *Add C code* in VCS Studio writes a starting point.
+- **Rules** in scenes: "when this, do that", 9 conditions and 17 actions, edited in the scene editor.
+- **New behaviors**: `platform` (run and jump on ledges) and `march` (formation). Enemies that take several hits. `patrol_h` turns at the end of a ledge.
+- **Library**: 41 sprites, 12 sounds and 4 songs, in VCS Studio and `a26 library`.
+- **Save the .bin** in VCS Studio and `a26 export`.
+- **Undo and redo** in the asset editors.
+- Winning the last scene shows YOU WIN with the score; before, it went straight to the title.
+- Rows of equal actors are drawn as copies of one sprite: less flicker.
+- Faster runtime: the shooter example went from 77% to 55% of the ARM budget. Actors live in display data, which frees 400 bytes of ARM RAM.
+- Asymmetric playfield with one paddle. The breakout example asked for a paddle and the kernel turned it off: it plays with the paddle now.
+- Fixes: windows closed with their x open again; the player window opens in front; falling actors that respawn go to the top; projects with scenes fit in PAL.
+
 ## 2.0.0 - 2026-12-25
 
 Made for people who know a little C and want a game on the screen fast.

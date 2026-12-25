@@ -23,7 +23,7 @@ static int pick(const char *label, char *val, size_t n, const char **names, int 
     int k = -1;
     for (int i = 0; i < count; i++) if (!strcmp(names[i], val)) k = i;
     char lbl[128];
-    snprintf(lbl, sizeof lbl, "%s: %s", label, val[0] ? val : "none");
+    snprintf(lbl, sizeof lbl, "%s%s%s", label, label[0] ? ": " : "", val[0] ? val : allow_none ? (label[0] ? "none" : "anything") : "choose");
     mu_push_id(ui, &val, sizeof val);
     int r = mu_button(ui, lbl);
     mu_pop_id(ui);
@@ -120,6 +120,18 @@ static int actor_h(const scene_actor *act)
     return spr ? spr->height : 8;
 }
 
+/* The scene as the console shows it when it starts */
+void scene_draw(const scene_def *sc, mu_Rect r)
+{
+    draw_atari_color(r, sc->bg);
+    draw_playfield(sc, r);
+    for (int i = 0; i < sc->nactors; i++) {
+        const scene_actor *act = &sc->actors[i];
+        for (int k = 0; k < (act->count > 0 ? act->count : 1); k++)
+            draw_sprite(act, act->x + k * act->sx, act->y + k * act->sy, r, 0);
+    }
+}
+
 static void screen(asset *a, int rows)
 {
     scene_def *sc = &a->sc;
@@ -181,6 +193,97 @@ static void screen(asset *a, int rows)
 }
 
 /* ---- panels ------------------------------------------------------------------ */
+/* Role and movement that suit a sprite of the library */
+void scene_add_from_library(asset *a, const char *sprite, int group)
+{
+    scene_def *sc = &a->sc;
+    if (sc->nactors >= MAX_ACTORS) { set_status("a scene has at most %d kinds of actors", MAX_ACTORS); return; }
+    int hero = 0, k = 1, used = 1;
+    for (int i = 0; i < sc->nactors; i++) hero |= sc->actors[i].role == 0;
+    scene_actor *x = &sc->actors[sc->nactors];
+    memset(x, 0, sizeof *x);
+    snprintf(x->sprite, sizeof x->sprite, "%s", sprite);
+    for (; used; k++) {
+        snprintf(x->name, sizeof x->name, k > 1 ? "%.24s%d" : "%.24s", sprite, k);
+        used = 0;
+        for (int i = 0; i < sc->nactors; i++) used |= !strcmp(sc->actors[i].name, x->name);
+    }
+    x->count = x->speed = x->hits = x->animate = 1;
+    x->sx = 16; x->walls = -1; x->fire_rate = 4;
+    x->x = 76; x->y = 90;
+    if (group == 0 && !hero) { x->role = 0; x->behavior = 1; }
+    else if (group == 0 || group == 1) { x->role = 1; x->behavior = 5; x->points = 50; x->y = 50; }
+    else if (group == 2) { x->role = 2; x->points = 10; x->y = 70; }
+    else x->role = 3;
+    sc->sel = sc->nactors++;
+    a->dirty = 1;
+    set_status("added %s: drag it where you want it", x->name);
+}
+
+/* ---- rules --------------------------------------------------------------------- */
+static const char *const when_text[] = { "the scene starts", "the hero touches", "a shot destroys", "fire is pressed", "a life is lost",
+                                         "every n seconds", "the score reaches", "seconds left are", "few are left of", NULL };
+static const char *const do_text[] = { "add points", "add lives", "add seconds", "win the scene", "lose a life", "go to scene", "bring in", "remove",
+                                       "change speed of", "change moves of", "change look of", "play sound", "say", "play music",
+                                       "background color", "walls color", "show message", NULL };
+
+static void rules_panel(asset *a)
+{
+    scene_def *sc = &a->sc;
+    const char *who[MAX_ACTORS], *names[128];
+    for (int i = 0; i < sc->nactors; i++) who[i] = sc->actors[i].name;
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    if (!sc->nrules) mu_label(ui, "Rules add your own events: when the hero touches the key, remove the door.");
+    for (int i = 0; i < sc->nrules; i++) {
+        scene_rule *r = &sc->rules[i];
+        mu_push_id(ui, &i, sizeof i);
+        mu_layout_row(ui, 4, (int[]){ 215, 130, 30, 30 }, 0);
+        if (pick_enum("When", &r->when, when_text)) a->dirty = 1;
+        if (rule_needs_who(r->when)) { if (pick("", r->who, sizeof r->who, who, sc->nactors, r->when != 8)) a->dirty = 1; }
+        else if (rule_needs_n(r->when)) { mu_Real v = (mu_Real)r->n; if (mu_number_ex(ui, &v, 1, "%.0f", MU_OPT_ALIGNCENTER) & MU_RES_CHANGE) { r->n = v < 0 ? 0 : (int)v; a->dirty = 1; } }
+        else mu_label(ui, "");
+        if (r->when == 8) { mu_Real v = (mu_Real)r->n; mu_push_id(ui, "n", 1); if (mu_number_ex(ui, &v, 1, "%.0f", MU_OPT_ALIGNCENTER) & MU_RES_CHANGE) { r->n = v < 0 ? 0 : (int)v; a->dirty = 1; } mu_pop_id(ui); }
+        else mu_label(ui, "");
+        if (mu_button(ui, "X")) {
+            memmove(r, r + 1, (size_t)(sc->nrules - i - 1) * sizeof *r);
+            sc->nrules--;
+            a->dirty = 1;
+            mu_pop_id(ui);
+            break;
+        }
+        mu_layout_row(ui, 3, (int[]){ 215, 130, 100 }, 0);
+        if (pick_enum("   do", &r->act, do_text)) { a->dirty = 1; r->name[0] = 0; }
+        if (rule_needs_target(r->act)) { if (pick("", r->target, sizeof r->target, who, sc->nactors, 0)) a->dirty = 1; }
+        int n = 0, kind = r->act == 5 ? A_SCENE : r->act == 10 ? A_SPRITE : r->act == 11 ? A_SFX : r->act == 12 ? A_PHRASE : r->act == 13 ? A_SONG : -1;
+        if (kind >= 0) {
+            n = asset_names(kind, names, 128);
+            if (pick("", r->name, sizeof r->name, names, n, r->act == 13)) a->dirty = 1;
+        } else if (r->act == 9) {
+            while (scene_behaviors[n]) { names[n] = scene_behaviors[n]; n++; }
+            if (pick("", r->name, sizeof r->name, names, n, 0)) a->dirty = 1;
+        } else if (r->act == 14 || r->act == 15) {
+            mu_Rect c = mu_layout_next(ui);
+            draw_atari_color(c, r->color);
+            if ((ui->mouse_pressed & MU_MOUSE_LEFT) && ui->mouse_pos.x >= c.x && ui->mouse_pos.x < c.x + c.w && ui->mouse_pos.y >= c.y && ui->mouse_pos.y < c.y + c.h) pick_color(a, &r->color);
+        } else if (r->act == 16) {
+            if (mu_textbox(ui, r->text, 7) & MU_RES_CHANGE) a->dirty = 1;
+        } else if (r->act <= 2 || r->act == 8 || r->act == 6) {
+            mu_Real v = (mu_Real)r->value;
+            if (r->act == 6) { int rnd = r->value != 0; if (mu_checkbox(ui, "anywhere", &rnd)) { r->value = rnd; a->dirty = 1; } }
+            else if (mu_number_ex(ui, &v, 1, "%.0f", MU_OPT_ALIGNCENTER) & MU_RES_CHANGE) { r->value = (int)v; a->dirty = 1; }
+        }
+        mu_pop_id(ui);
+    }
+    mu_layout_row(ui, 1, (int[]){ 120 }, 0);
+    if (sc->nrules < MAX_RULES && mu_button(ui, "Add rule")) {
+        scene_rule *r = &sc->rules[sc->nrules++];
+        memset(r, 0, sizeof *r);
+        r->when = 1; r->n = 10; r->value = 1; r->act = 7;
+        if (sc->nactors > 1) { snprintf(r->who, sizeof r->who, "%s", who[1]); snprintf(r->target, sizeof r->target, "%s", who[1]); }
+        a->dirty = 1;
+    }
+}
+
 static void scene_panel(asset *a)
 {
     scene_def *sc = &a->sc;
@@ -214,7 +317,13 @@ static void scene_panel(asset *a)
     if (pick("Next scene", sc->next, sizeof sc->next, names, n, 1)) a->dirty = 1;
     n = asset_names(A_SONG, names, 128);
     if (pick("Music", sc->music, sizeof sc->music, names, n, 1)) a->dirty = 1;
+    mu_layout_row(ui, 2, (int[]){ 215, 200 }, 0);
     if (mu_checkbox(ui, "Score and lives on screen", &sc->hud)) a->dirty = 1;
+    if (mu_checkbox(ui, "The game starts here", &sc->start)) {
+        if (sc->start) for (int i = 0; i < 128; i++) { asset *o = scene_other(i); if (!o) break; if (o != a && o->sc.start) { o->sc.start = 0; o->dirty = 1; } }
+        a->dirty = 1;
+    }
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     if (mu_header(ui, "Arena and sounds")) {
         mu_layout_row(ui, 4, (int[]){ 90, 70, 90, 70 }, 0);
         if (field("Top", &sc->top, 0, 200)) a->dirty = 1;
@@ -251,7 +360,7 @@ static void actor_panel(asset *a)
             memset(x, 0, sizeof *x);
             n = asset_names(A_SPRITE, names, 1);
             if (n) snprintf(x->sprite, sizeof x->sprite, "%s", names[0]);
-            x->count = 1; x->speed = 1; x->sx = 16; x->walls = -1; x->role = 1; x->fire_rate = 4; x->points = 50;
+            x->count = 1; x->speed = 1; x->sx = 16; x->walls = -1; x->role = 1; x->fire_rate = 4; x->points = 50; x->hits = 1;
         }
         snprintf(x->name, sizeof x->name, "actor%d", sc->nactors + 1);
         x->x = (x->x + 20) % 140; x->y = (x->y + 10) % 150;
@@ -264,12 +373,21 @@ static void actor_panel(asset *a)
         if (sc->sel >= sc->nactors && sc->sel) sc->sel--;
         a->dirty = 1;
     }
-    mu_label(ui, "");
+    if (mu_button(ui, "Library...")) library_open(a);
     if (!sc->nactors || sc->sel >= sc->nactors) return;
     scene_actor *x = &sc->actors[sc->sel];
     mu_layout_row(ui, 2, (int[]){ 90, -1 }, 0);
     mu_label(ui, "Name");
-    if (mu_textbox(ui, x->name, sizeof x->name) & MU_RES_CHANGE) a->dirty = 1;
+    char was[32];
+    snprintf(was, sizeof was, "%s", x->name);
+    if (mu_textbox(ui, x->name, sizeof x->name) & MU_RES_CHANGE) {
+        /* the rules follow the new name */
+        for (int i = 0; i < sc->nrules; i++) {
+            if (!strcmp(sc->rules[i].who, was)) snprintf(sc->rules[i].who, sizeof was, "%s", x->name);
+            if (!strcmp(sc->rules[i].target, was)) snprintf(sc->rules[i].target, sizeof was, "%s", x->name);
+        }
+        a->dirty = 1;
+    }
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     n = asset_names(A_SPRITE, names, 128);
     if (pick("Sprite", x->sprite, sizeof x->sprite, names, n, 0)) a->dirty = 1;
@@ -287,8 +405,11 @@ static void actor_panel(asset *a)
     swatch(a, "Color", &x->color, 1);
     mu_layout_row(ui, 2, (int[]){ 160, 160 }, 0);
     if (pick_enum("Shoots", &x->shoot, scene_shots)) a->dirty = 1;
+    if (x->role == 1) {
+        mu_layout_row(ui, 4, (int[]){ 90, 70, 90, 70 }, 0);
+        if (field("Hits needed", &x->hits, 1, 99)) a->dirty = 1;
+    }
     if (x->shoot && x->role == 1) {
-        mu_layout_row(ui, 2, (int[]){ 90, 70 }, 0);
         if (field("Fire rate", &x->fire_rate, 0, 255)) a->dirty = 1;
     }
     mu_layout_row(ui, 3, (int[]){ 100, 100, 140 }, 0);
@@ -301,7 +422,8 @@ static void actor_panel(asset *a)
     static const char *const help[] = {
         "does not move", "joystick, 8 directions", "joystick, left and right", "joystick, up and down",
         "follows paddle 0", "left and right, turns at walls", "up and down, turns at walls", "diagonal, bounces",
-        "walks toward the hero", "wanders", "falls; with Respawn it starts again at the top" };
+        "walks toward the hero", "wanders", "falls; with Respawn it starts again at the top",
+        "runs and jumps (up or fire), stands on ledges", "marches in formation, comes down at the edges" };
     static const char *const rhelp[] = { "the player", "touching it costs a life; shots destroy it", "touching it gives points",
                                          "touching it wins the scene", "only decoration" };
     char hl[200];
@@ -321,6 +443,7 @@ void edit_scene(asset *a)
     mu_layout_row(ui, 2, (int[]){ 160 * SX + 8, -1 }, -1);
     mu_layout_begin_column(ui);
     screen(a, rows);
+    if (mu_header_ex(ui, "Rules: when this happens, do that", MU_OPT_EXPANDED)) rules_panel(a);
     mu_layout_end_column(ui);
     mu_layout_begin_column(ui);
     if (mu_header_ex(ui, "Scene", MU_OPT_EXPANDED)) scene_panel(a);

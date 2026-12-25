@@ -1,6 +1,6 @@
 #!/bin/sh
 # make-appimage.sh - builds dist/VCS_Studio-<version>-x86_64.AppImage with the
-# editor, the a26 tool, the SDK, templates and docs, plus cc2600 and dasm
+# editor, the a26 tool, the SDK, templates and docs, plus cc2600
 # when they are installed. The ARM toolchain stays a system package
 # (a26 doctor tells how to install it).
 #
@@ -17,7 +17,7 @@ VER=$(sed -n 's/#define A26_VERSION "\(.*\)"/\1/p' "$ROOT/a26/util.h")
 APP="$ROOT/dist/VCS_Studio.AppDir"
 rm -rf "$APP"
 make -C "$ROOT" install DESTDIR="$APP" PREFIX=/usr > /dev/null
-for t in cc2600 dasm; do
+for t in cc2600; do
     p=$(command -v $t || true)
     [ -n "$p" ] && install -m 755 "$p" "$APP/usr/bin/"
 done

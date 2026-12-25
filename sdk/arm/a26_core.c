@@ -64,7 +64,7 @@ static mdraw_t md[A26_MAX_MISSILE_DRAWS];
 static int nmd;
 
 enum { IT_SPRITE, IT_TEXT, IT_MISSILE };
-typedef struct { int16_t y; uint8_t kind, idx; } item_t;
+typedef struct { int16_t y; uint8_t kind, idx; } __attribute__((aligned(4))) item_t;     /* copied as a word */
 static item_t items[A26_MAX_SPRITES + A26_MAX_TEXT48 + A26_MAX_MISSILE_DRAWS];
 
 typedef struct {
@@ -77,7 +77,7 @@ typedef struct {
     int8_t mdraw;                  /* draw that moved the object */
     uint8_t muse;                  /* draws of the moved object in this band */
     uint8_t mprev;                 /* its x before the move */
-} band_t;
+} __attribute__((aligned(4))) band_t;
 
 static band_t band[A26_MAX_BANDS];
 /* the laid-out list lives in display data (word aligned) to save ARM RAM */
@@ -92,7 +92,11 @@ static const uint8_t lag_x[3] = { 46, 61, 76 };
 
 /* ---- weak callbacks ---------------------------------------------------- */
 __attribute__((weak)) void on_init(void) {}
+#ifdef A26_HAS_SCENES
+__attribute__((weak)) void on_vblank(void) { scene_run(); }   /* a game without code */
+#else
 __attribute__((weak)) void on_vblank(void) {}
+#endif
 __attribute__((weak)) void on_overscan(void) {}
 
 /* ---- state machine ----------------------------------------------------- */
@@ -635,12 +639,16 @@ __attribute__((optimize("O2"))) static void build_display(void)
                 }
                 continue;
             }
-            for (r = 0; r < 5; r++)
-                for (int s = 0; s < t->scale; s++)
-                    for (k = 0; k < 6; k++) {
-                        uint8_t g = a26_glyph(t->s[order[k]])[r];
-                        *tx++ = (uint8_t)((g & 4 ? 0xC0 : 0) | (g & 2 ? 0x30 : 0) | (g & 1 ? 0x0C : 0));
-                    }
+            /* a glyph column is two pixels wide */
+            static const uint8_t wide[8] = { 0x00, 0x0C, 0x30, 0x3C, 0xC0, 0xCC, 0xF0, 0xFC };
+            const uint8_t *gl[6];
+            for (k = 0; k < 6; k++) gl[k] = a26_glyph(t->s[order[k]]);
+            for (r = 0; r < 5; r++) {
+                const uint8_t *row = tx;
+                for (k = 0; k < 6; k++) *tx++ = wide[gl[k][r] & 7];
+                for (int s = 1; s < t->scale; s++)
+                    for (k = 0; k < 6; k++) *tx++ = row[k];
+            }
             continue;
         }
         *rec++ = 0;

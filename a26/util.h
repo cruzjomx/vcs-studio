@@ -51,6 +51,7 @@ typedef struct {
 
 int project_load(const char *path, a26_project *p, char *err, size_t errlen);
 void project_defaults(a26_project *p, const char *name);
+void project_set_pal(a26_project *p, int scenes);
 int project_save(const char *path, const a26_project *p);
 
 /* ---- files and processes ---- */
@@ -66,7 +67,7 @@ void path_prepend_self(void);     /* bundled tools first in PATH */
 const char *cc2600_headers(void); /* $CC2600_HEADERS or the install prefix */
 int write_png(const char *path, const unsigned char *rgb, int w, int h);
 
-#define A26_VERSION "2.0.0"
+#define A26_VERSION "2.1.0"
 #define A26_COPYRIGHT "(c) 2026 JCV Games"
 
 #endif

@@ -33,9 +33,30 @@ static void kernel_options(const a26_project *p, int *m, int *c, int *a, int *pa
         fprintf(stderr, "a26: the asymmetric playfield uses the cycles of missiles and line colors: both are off\n");
         *m = *c = 0;
     }
-    if (*a && *pad) { fprintf(stderr, "a26: paddles do not fit with the asymmetric playfield: paddles off\n"); *pad = 0; }
+    if (*a && *pad > 1) { fprintf(stderr, "a26: with the asymmetric playfield only one paddle is read\n"); *pad = 1; }
     if (*m && *c && *pad) { fprintf(stderr, "a26: paddles do not fit with missiles and line colors: paddles off\n"); *pad = 0; }
     if (*m && *pad > 1) { fprintf(stderr, "a26: with missiles only one paddle is read\n"); *pad = 1; }
+}
+
+/* The scene engine is built in (and its actors take display data) only
+ * when the project has a scene. */
+int project_has_scenes(const char *dir)
+{
+    char path[1100], e[256];
+    snprintf(path, sizeof path, "%s/assets", dir);
+    DIR *d = opendir(path);
+    struct dirent *de;
+    int found = 0;
+    while (d && !found && (de = readdir(d))) {
+        size_t n = strlen(de->d_name);
+        if (n < 6 || strcmp(de->d_name + n - 5, ".json")) continue;
+        snprintf(path, sizeof path, "%s/assets/%s", dir, de->d_name);
+        jval *j = json_load(path, e, sizeof e);
+        found = j && !strcmp(json_str(j, "type", ""), "scene");
+        json_free(j);
+    }
+    if (d) closedir(d);
+    return found;
 }
 
 int config_write(const char *path, const a26_project *p)
@@ -81,12 +102,13 @@ int config_write(const char *path, const a26_project *p)
         "#define A26_AVOX %d\n#define A26_USER_DISPLAY %d\n"
         "#define A26_MAX_SPRITES %d\n#define A26_SAVE_BASE 0x%04X\n"
         "#define A26_DRIVER_OPEN %d\n#define A26_EXTRA_RAM 0x%08Xu\n#define A26_EXTRA_SIZE %u\n"
-        "#define CDFJ_DRIVER \"%s\"\n"
+        "%s#define CDFJ_DRIVER \"%s\"\n"
         "#define CDFJ_ARM_BIN \"build/arm.bin\"\n#endif\n",
         A26_COPYRIGHT, p->name, pal, lines, lines - 1, vb, os, ktim1, ktim2,
         m, col, asym, pad, pad != 0, key, pad ? 0x82 : 2, lines / 2 + 1,
         p->avox ? 1 : 0, p->user_display, p->max_sprites < 1 ? 1 : p->max_sprites > 48 ? 48 : p->max_sprites,
-        p->save_base, di.open, di.extra_ram, di.extra_size, drv);
+        p->save_base, di.open, di.extra_ram, di.extra_size,
+        project_has_scenes(".") ? "#define A26_HAS_SCENES 1\n#define A26_ACTORS_SIZE 434\n" : "", drv);
     fclose(f);
     /* the same options for the kernel assembly (build/a26_config.asm) */
     char apath[1100];
@@ -503,15 +525,18 @@ static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const
 
 /* ---- scenes (RAD) ------------------------------------------------------------ */
 /* the values match the enums of sdk/arm/a26.h */
-enum { SB_STATIC, SB_PLAYER, SB_PLAYER_H, SB_PLAYER_V, SB_PADDLE, SB_PATROL_H, SB_PATROL_V, SB_BOUNCE, SB_CHASE, SB_RANDOM, SB_FALL };
+enum { SB_STATIC, SB_PLAYER, SB_PLAYER_H, SB_PLAYER_V, SB_PADDLE, SB_PATROL_H, SB_PATROL_V, SB_BOUNCE, SB_CHASE, SB_RANDOM, SB_FALL, SB_PLATFORM, SB_MARCH };
 enum { SR_HERO, SR_ENEMY, SR_ITEM, SR_GOAL, SR_DECOR };
 #define SCENE_SOUNDS 6
-static const char *const behavior_names[] = { "static", "player", "player_h", "player_v", "paddle", "patrol_h", "patrol_v",
-                                              "bounce", "chase", "random", "fall", NULL };
-static const char *const role_names[] = { "hero", "enemy", "item", "goal", "decor", NULL };
-static const char *const win_names[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", NULL };
-static const char *const shot_names[] = { "none", "up", "down", "facing", "aimed", NULL };
-static const char *const snd_names[] = { "shoot", "pickup", "hit", "die", "win", "start", NULL };
+const char *const scene_behaviors[] = { "static", "player", "player_h", "player_v", "paddle", "patrol_h", "patrol_v",
+                                        "bounce", "chase", "random", "fall", "platform", "march", NULL };
+const char *const scene_roles[] = { "hero", "enemy", "item", "goal", "decor", NULL };
+const char *const scene_wins[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", NULL };
+const char *const scene_shots[] = { "none", "up", "down", "facing", "aimed", NULL };
+const char *const scene_sounds[] = { "shoot", "pickup", "hit", "die", "win", "start", NULL };
+const char *const rule_whens[] = { "start", "touch", "shot", "fire", "die", "every", "score", "time_left", "left", NULL };
+const char *const rule_dos[] = { "add_score", "add_lives", "add_time", "win", "lose_life", "go_to", "spawn", "destroy",
+                                 "faster", "move_as", "look_like", "sound", "say", "music", "background", "walls", "message", NULL };
 
 static int name_index(const char *const *names, const char *v)
 {
@@ -554,6 +579,75 @@ static int scene_enum(const jval *a, const char *key, const char *const *names, 
     return k;
 }
 
+/* "rules": [{ "when": "touch", "who": "key", "do": "destroy", "target": "door" }, ...]
+ * n is the number of the condition, value (or name, for an asset, a scene
+ * or a behavior; text for a message) the one of the action. */
+enum { RW_START, RW_TOUCH, RW_SHOT, RW_FIRE, RW_DIE, RW_EVERY, RW_SCORE, RW_TIME, RW_LEFT };
+enum { RD_SCORE, RD_LIVES, RD_TIME, RD_WIN, RD_LOSE, RD_GOTO, RD_SPAWN, RD_DESTROY, RD_SPEED, RD_MOVE, RD_SPRITE,
+       RD_SOUND, RD_SAY, RD_MUSIC, RD_BG, RD_WALLS, RD_MESSAGE };
+
+int rule_needs_who(int when) { return when == RW_TOUCH || when == RW_SHOT || when == RW_LEFT; }
+int rule_needs_n(int when) { return when >= RW_EVERY; }
+int rule_needs_target(int act) { return act >= RD_SPAWN && act <= RD_SPRITE; }
+
+static int actor_index(const jval *a, const char *name)
+{
+    const jval *actors = json_get(a, "actors");
+    for (int i = 0; i < actors->n; i++) if (!strcmp(json_str(&actors->kids[i], "name", ""), name)) return i;
+    return -1;
+}
+
+static int emit_rules(FILE *c, const jval *a, const char *id, const entry *ents, int ne, char scenes[][64], int nscenes,
+                      char *err, size_t errlen)
+{
+    const jval *rl = json_get(a, "rules");
+    if (!rl || rl->type != J_ARR || !rl->n) return 0;
+    if (rl->n > 16) { snprintf(err, errlen, "scene %s: %d rules, at most 16", id, rl->n); return -1; }
+    fprintf(c, "static const a26_rule scene_%s_rules[] = {\n", id);
+    for (int i = 0; i < rl->n; i++) {
+        const jval *r = &rl->kids[i];
+        char where[96], avail[512] = "", text[7] = "";
+        snprintf(where, sizeof where, "scene %s, rule %d", id, i + 1);
+        int when = scene_enum(r, "when", rule_whens, "", where, err, errlen);
+        if (when < 0) return -1;
+        int act = scene_enum(r, "do", rule_dos, "", where, err, errlen);
+        if (act < 0) return -1;
+        int who = 0xFF, target = 0, value = json_int(r, "value", act <= RD_TIME || act == RD_SPEED ? 1 : 0);
+        const char *wn = json_str(r, "who", ""), *tn = json_str(r, "target", ""), *name = json_str(r, "name", "");
+        if ((*wn || when == RW_LEFT) && rule_needs_who(when) && (who = actor_index(a, wn)) < 0) {
+            snprintf(err, errlen, "%s: no actor named \"%s\"", where, wn);
+            return -1;
+        }
+        if (rule_needs_target(act) && (target = actor_index(a, tn)) < 0) {
+            snprintf(err, errlen, "%s: %s: no actor named \"%s\"", where, rule_dos[act], tn);
+            return -1;
+        }
+        const char *kind = act == RD_SPRITE ? "sprite" : act == RD_SOUND ? "sfx" : act == RD_SAY ? "phrase" : act == RD_MUSIC ? "song" : NULL;
+        if (kind) {
+            value = ent_index(ents, ne, kind, name, avail, sizeof avail);
+            if (value < 0 && !(act == RD_MUSIC && !*name)) {
+                snprintf(err, errlen, "%s: no %s named \"%s\" (%s)", where, kind, name, avail[0] ? avail : "there are none");
+                return -1;
+            }
+        } else if (act == RD_GOTO) {
+            value = -1;
+            for (int k = 0; k < nscenes; k++) if (!strcmp(scenes[k], name)) value = k;
+            if (value < 0) { snprintf(err, errlen, "%s: no scene named \"%s\"", where, name); return -1; }
+        } else if (act == RD_MOVE) {
+            if ((value = name_index(scene_behaviors, name)) < 0) {
+                snprintf(err, errlen, "%s: \"%s\" is not a way to move", where, name);
+                return -1;
+            }
+        } else if (act == RD_MESSAGE) {
+            const char *t = json_str(r, "text", "");
+            for (int k = 0; k < 6 && t[k] && t[k] != '"' && t[k] != '\\'; k++) text[k] = (char)toupper((unsigned char)t[k]);
+        }
+        fprintf(c, "    { %d, %d, %d, %d, %d, %d, \"%s\" },\n", when, who, json_int(r, "n", 1), act, target, value, text);
+    }
+    fprintf(c, "};\n");
+    return rl->n;
+}
+
 static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const char *ID, const char *dir,
                       const entry *ents, int ne, char scenes[][64], int nscenes, const a26_project *p,
                       char *err, size_t errlen)
@@ -575,24 +669,24 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
         if (!spr) { snprintf(err, errlen, "%s: no \"sprite\"", where); return -1; }
         int si = ent_index(ents, ne, "sprite", spr, avail, sizeof avail);
         if (si < 0) { snprintf(err, errlen, "%s: no sprite named \"%s\" (sprites: %s)", where, spr, avail[0] ? avail : "none"); return -1; }
-        int b = scene_enum(ac, "behavior", behavior_names, "static", where, err, errlen);
+        int b = scene_enum(ac, "behavior", scene_behaviors, "static", where, err, errlen);
         if (b < 0) return -1;
-        int r = scene_enum(ac, "role", role_names,
-                           b == SB_PLAYER || b == SB_PLAYER_H || b == SB_PLAYER_V || b == SB_PADDLE ? "hero" : "enemy", where, err, errlen);
+        int r = scene_enum(ac, "role", scene_roles,
+                           b == SB_PLAYER || b == SB_PLAYER_H || b == SB_PLAYER_V || b == SB_PADDLE || b == SB_PLATFORM ? "hero" : "enemy", where, err, errlen);
         if (r < 0) return -1;
-        int sh = scene_enum(ac, "shoot", shot_names, "none", where, err, errlen);
+        int sh = scene_enum(ac, "shoot", scene_shots, "none", where, err, errlen);
         if (sh < 0) return -1;
         int count = json_int(ac, "count", 1);
         if (count < 1 || count > 24) { snprintf(err, errlen, "%s: count %d, 1..24", where, count); return -1; }
         int speed = json_int(ac, "speed", 1);
         if (speed < 1 || speed > 8) { snprintf(err, errlen, "%s: speed %d, 1..8", where, speed); return -1; }
         int flags = (json_int(ac, "respawn", 0) ? 1 : 0) | (json_int(ac, "animate", 0) ? 2 : 0) |
-                    (json_int(ac, "walls", scene_walls && b != SB_FALL && b != SB_PADDLE) ? 4 : 0);
-        fprintf(c, "    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, 0x%02X, %d, %d },\n",
+                    (json_int(ac, "walls", scene_walls && b != SB_FALL && b != SB_PADDLE && b != SB_PLATFORM && b != SB_MARCH) ? 4 : 0);
+        fprintf(c, "    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, 0x%02X, %d, %d, %d },\n",
                 si, b, r, count, json_int(ac, "x", 76), json_int(ac, "y", rows / 2),
                 json_int(ac, "sx", json_int(ac, "spacing_x", 16)), json_int(ac, "sy", json_int(ac, "spacing_y", 0)),
                 speed, sh, json_int(ac, "fire_rate", 4), json_int(ac, "color", 0) & 0xFE,
-                json_int(ac, "points", r == SR_ITEM ? 10 : r == SR_ENEMY ? 50 : 0), flags);
+                json_int(ac, "points", r == SR_ITEM ? 10 : r == SR_ENEMY ? 50 : 0), flags, json_int(ac, "hits", 1));
         if (aname[0]) {
             lower_id(aid, aname, sizeof aid);
             upper_id(AID, aid, sizeof AID);
@@ -638,27 +732,31 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
     int sfx[SCENE_SOUNDS];
     const jval *sj = json_get(a, "sfx");
     for (int k = 0; k < SCENE_SOUNDS; k++) {
-        const char *sn = sj ? json_str(sj, snd_names[k], "") : "";
+        const char *sn = sj ? json_str(sj, scene_sounds[k], "") : "";
         sfx[k] = -1;
         if (*sn && (sfx[k] = ent_index(ents, ne, "sfx", sn, avail, sizeof avail)) < 0) {
-            snprintf(err, errlen, "scene %s: sfx.%s: no sound effect named \"%s\" (sfx: %s)", id, snd_names[k], sn, avail[0] ? avail : "none");
+            snprintf(err, errlen, "scene %s: sfx.%s: no sound effect named \"%s\" (sfx: %s)", id, scene_sounds[k], sn, avail[0] ? avail : "none");
             return -1;
         }
     }
+    int nrules = emit_rules(c, a, id, ents, ne, scenes, nscenes, err, errlen);
+    if (nrules < 0) return -1;
+    char rules[96] = "0";
+    if (nrules) snprintf(rules, sizeof rules, "scene_%s_rules", id);
     snprintf(where, sizeof where, "scene %s", id);
-    int win = scene_enum(a, "win", win_names, "none", where, err, errlen);
+    int win = scene_enum(a, "win", scene_wins, "none", where, err, errlen);
     if (win < 0) return -1;
     const char *mode = json_str(a, "pf_mode", "reflect");
     char title[7] = { 0 };
     const char *tt = json_str(a, "title", id);
     for (int k = 0; k < 6 && tt[k]; k++) title[k] = (char)toupper((unsigned char)tt[k]);
     fprintf(c, "static const a26_scene scene_%s = {\n    scene_%s_actors, %d, 0x%02X, 0x%02X, %d, 0x%02X, %s, %s, %d, %d, %d,\n"
-               "    %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n    { %d, %d, %d, %d, %d, %d }, \"%s\"\n};\n\n",
+               "    %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n    { %d, %d, %d, %d, %d, %d }, \"%s\", %s, %d\n};\n\n",
             id, id, actors->n, json_int(a, "background", 0) & 0xFE, json_int(a, "pf_color", 0x0E) & 0xFE,
             strcmp(mode, "repeat") ? 1 : 0, json_int(a, "pf0", 0) & 0xF0, pf16, pf40, pf_rows, pf_rh, json_int(a, "pf_y", 0),
             json_int(a, "top", 12), json_int(a, "bottom", rows - 12), json_int(a, "left", 8), json_int(a, "right", 152),
             json_int(a, "lives", 3), win, json_int(a, "hud", 1), next, music, json_int(a, "time", 0), json_int(a, "win_score", 100),
-            sfx[0], sfx[1], sfx[2], sfx[3], sfx[4], sfx[5], title);
+            sfx[0], sfx[1], sfx[2], sfx[3], sfx[4], sfx[5], title, rules, nrules);
     return 0;
 }
 
@@ -667,7 +765,7 @@ int assets_build(const char *dir, const a26_project *p, char *err, size_t errlen
     char path[1024], *names[512];
     entry ents[512];
     char scenes[32][64];
-    int scene_files[32], nsc = 0;
+    int scene_files[32], nsc = 0, first = 0;
     int nn = 0, ne = 0, rc = 0;
     uint8_t notes[128][2];
     DIR *d;
@@ -739,11 +837,12 @@ int assets_build(const char *dir, const a26_project *p, char *err, size_t errlen
         snprintf(path, sizeof path, "%s/assets/%s", dir, names[scene_files[k]]);
         if (!(a = json_load(path, err, errlen))) { rc = -1; break; }
         upper_id(ID, scenes[k], sizeof ID);
+        if (json_int(a, "start", 0)) first = k;
         rc = emit_scene(c, h, a, scenes[k], ID, dir, ents, ne, scenes, nsc, p, err, errlen);
         json_free(a);
     }
     if (!rc) {
-        fprintf(c, "const a26_scene *const a26_scenes[] = {");
+        if (nsc) fprintf(c, "const a26_scene *const a26_scenes[] = {");
         fprintf(h, "enum {");
         for (int k = 0; k < nsc; k++) {
             char ID[64];
@@ -751,8 +850,9 @@ int assets_build(const char *dir, const a26_project *p, char *err, size_t errlen
             fprintf(c, "%s&scene_%s", k ? ", " : " ", scenes[k]);
             fprintf(h, "%sSCENE_%s", k ? ", " : " ", ID);
         }
-        fprintf(c, "%s};\n", nsc ? " " : " 0 ");
+        if (nsc) fprintf(c, " };\n");
         fprintf(h, "%sSCENE_COUNT };\n", nsc ? ", " : " ");
+        if (nsc) fprintf(c, "const int a26_first_scene = %d;\n", first);
         /* a26 build --scene s: the first scene_start() goes to s */
         const char *ts = getenv("A26_TEST_SCENE");
         if (ts && *ts) {

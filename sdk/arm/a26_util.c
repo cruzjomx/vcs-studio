@@ -57,6 +57,7 @@ void mem_set32(void *dst, uint32_t v, int n)
     uint8_t *d = dst;
     while (n > 0 && ((uintptr_t)d & 3)) { *d++ = (uint8_t)v; n--; }
     uint32_t *w = (uint32_t *)d;
+    for (; n >= 16; n -= 16) { w[0] = v; w[1] = v; w[2] = v; w[3] = v; w += 4; }
     for (; n >= 4; n -= 4) *w++ = v;
     d = (uint8_t *)w;
     while (n-- > 0) *d++ = (uint8_t)v;

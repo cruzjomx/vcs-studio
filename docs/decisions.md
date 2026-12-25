@@ -33,7 +33,7 @@ One line per decision, with the reason.
 - The code editor is built into Studio (microui widget) with completion from `sdk/arm/a26.h` and `build/assets.h`; an external editor stays one click away.
 - PNG decoding uses stb_image (public domain/MIT), MIDI parsing is a small in-house reader: no new runtime dependencies.
 - Songs with patterns are expanded by the asset compiler; the runtime plays flat sequences as before.
-- Studio finds `a26`, `cc2600` and `dasm` next to its own binary first (AppImage, custom prefixes).
+- Studio finds `a26` and `cc2600` next to its own binary first (AppImage, custom prefixes).
 - The SDK is GPL-3.0-or-later, the license of cc2600 and of the Space Hive emulator core it builds on.
 
 - Band records are read at the start of a fresh line (the body loop ends with WSYNC). Reading them in the tail of the last body line made the line count depend on the body length, which the options now vary from 46 to 71 cycles.
@@ -49,6 +49,12 @@ One line per decision, with the reason.
 - Open CDFJ is selected per project and installed per user (`a26 driver install`), never committed: its terms do not allow redistribution. The ROM identifies its driver through the block at 0x740, so `a26_extra_ram()` returns NULL in a ROM swapped back to the original driver.
 - Playfield templates are generated in the tool (a26 and Studio share one file) rather than shipped as JSON: the random ones take a seed and every template comes out 16 or 40 columns wide.
 - The lint after the build reads the symbols the linker pulled from libgcc (float emulation, division): it is exact, costs nothing and points at the two slowest things a C programmer does without knowing.
+- The assembler lives in cc2600, not in the SDK: whoever uses the compiler alone loses the dependency too. It keeps dasm's syntax and was accepted when every example, template and language test gave the same bytes and symbols as dasm; `cc2600/tests/compare_dasm.py` repeats the comparison.
+- The ARM compiler stays external: the build is still "layout, ARM code, cartridge", because the ARM code needs the display data layout and the cartridge needs the ARM code.
+- The game maker writes an ordinary project (assets only) instead of patching a prebuilt ROM: whatever it makes can be opened and changed, and later get C code.
+- The preview of the game maker is the project itself, written to a temporary folder and drawn by the scene editor, so it cannot differ from the game.
+- Rules are a const table run by the scene engine. They cover what beginners ask for; anything else belongs in `on_scene_event()`, which runs first and can veto them.
+- After loading a scene the engine does not draw until the next frame: loading and drawing together were the only frames over the ARM budget.
 
 ---
 (c) 2026 JCV Games

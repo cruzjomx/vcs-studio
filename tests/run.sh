@@ -79,6 +79,43 @@ sed -i 's/"sprite": "guard"/"sprite": "ghost"/' "$TMP/radbad/assets/level1.json"
 "$TMP/emu_test" "$TMP/rad/build/rad.bin" --frames 40 --pixel 60 45 0x0E   # HUD: playing at once
 (cd "$TMP/rad" && "$A26" build > /dev/null && ! grep -q a26_test_scene build/assets.c)
 
+# rules, without any C: the key opens the door and gives 300 points, 300
+# points turn the background red, after 2 seconds the second scene (5 lives,
+# violet) is won by time
+cp -r "$ROOT/tests/rules" "$TMP/rules"
+(cd "$TMP/rules" && "$A26" build --scene one > /dev/null)
+R="$TMP/rules/build/rulestest.bin"
+"$TMP/emu_test" "$R" --frames 60 --pixel 120 150 0x44 --pixel 104 105 0x44 --pixel 44 105 0x1E
+"$TMP/emu_test" "$R" --frames 160 --pixel 120 150 0x64 --pixel 44 227 0x1E
+"$TMP/emu_test" "$R" --frames 300 --pixel 68 93 0x1E
+
+# the game maker: every kind of game, first and last level, up to the .bin
+for g in maze invaders platform catch hunt survive crossing; do
+    (cd "$TMP" && "$A26" make "mk_$g" --game "$g" --levels 5 --difficulty hard --out "mk_$g.bin" > /dev/null)
+    test "$(wc -c < "$TMP/mk_$g.bin")" -eq 32768
+    for l in level1 level5; do
+        (cd "$TMP/mk_$g" && "$A26" check --scene $l --frames 300 > ../mk.log)
+        grep -q "262..262" "$TMP/mk.log"
+        if grep -q "too slow" "$TMP/mk.log"; then cat "$TMP/mk.log"; exit 1; fi
+    done
+done
+(cd "$TMP" && "$A26" make mk_pal --game platform --pal --hero cat --enemy bat --item star --colors dusk --music none > /dev/null)
+(cd "$TMP/mk_pal" && "$A26" check --frames 200 | grep -q "312..312")
+(cd "$TMP" && "$A26" new radpal --template rad --pal > /dev/null && cd radpal && "$A26" check --frames 200 | grep -q "312..312")
+if "$A26" make "$TMP/mk_bad" --hero unicorn > /dev/null 2>&1; then exit 1; fi
+(cd "$TMP/mk_maze" && "$A26" library add sprite dragonfly 2>&1 | grep -q "a26 library list" && "$A26" library add sprite key > /dev/null && test -f assets/key.json)
+echo "game maker and rules: ok"
+
+# the built-in assembler gives the ROM of dasm, byte by byte
+if command -v dasm > /dev/null; then
+    for t in rad breakout shooter; do
+        cp "$TMP/$t/build/$t.bin" "$TMP/ref.bin"
+        (cd "$TMP/$t" && rm -f "build/$t.bin" && A26_ASM=dasm "$A26" build > /dev/null)
+        cmp "$TMP/ref.bin" "$TMP/$t/build/$t.bin"
+    done
+    echo "same ROMs as dasm: ok"
+fi
+
 # imports (PNG sprite and playfield, MIDI song), a pattern song, the debugger
 (cd "$TMP" && "$A26" new imp > /dev/null)
 cd "$TMP/imp"

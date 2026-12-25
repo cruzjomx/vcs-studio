@@ -1,7 +1,7 @@
 # Quick start: your first Atari 2600 game in 15 minutes
 
-You need to know a little C: variables, `if`, functions. You do not need
-to know how the Atari works inside; the SDK takes care of the TV signal,
+You can make a whole game [without code](no-code.md); this page also shows
+where the C goes. You do not need to know how the Atari works inside; the SDK takes care of the TV signal,
 the timing and the memory map.
 
 ## 1. Install
@@ -9,17 +9,19 @@ the timing and the memory map.
 On Debian or Ubuntu, from the [releases page](https://github.com/cruzjomx/vcs-studio/releases):
 
 ```
-sudo apt install ./vcs-studio_2.0.0_amd64.deb stella
-a26 doctor --install       # fetches the 6507 C compiler and the assembler
+sudo apt install ./vcs-studio_2.1.0_amd64.deb stella
+a26 doctor                 # checks that everything is there
 ```
 
-`a26 doctor` prints what is missing and how to get it. Everything green
-means you are ready.
+The package brings the 6507 compiler and assembler; `apt` installs the ARM
+compiler.
 
 ## 2. Make a game from an example
 
 Start **VCS Studio** (from the menu, or `vcs-studio` in a terminal). The
-start screen asks for a name and an example to start from:
+start screen has three pages: [make a game with clicks](no-code.md), start
+from an example, and open a game. In the second one, choose a name and an
+example:
 
 ![Start screen](img/welcome.png)
 

@@ -10,6 +10,7 @@
 #include <SDL.h>
 #include "microui.h"
 #include "util.h"
+#include "assets.h"
 
 #define MAX_FRAMES  16
 #define MAX_HEIGHT  64
@@ -34,19 +35,27 @@ typedef struct {
 #define MAX_ACTORS 24
 typedef struct {
     char name[32], sprite[64];
-    int behavior, role, count, x, y, sx, sy, speed, shoot, fire_rate, points, respawn, animate, walls;
+    int behavior, role, count, x, y, sx, sy, speed, shoot, fire_rate, points, respawn, animate, walls, hits;
     uint8_t color;
 } scene_actor;
+
+#define MAX_RULES 16
+typedef struct {
+    int when, n, act, value;
+    char who[32], target[32], name[64], text[8];
+    uint8_t color;             /* value of the color actions */
+} scene_rule;
 
 typedef struct {
     char title[8], playfield[64], next[64], music[64], sfx[6][64];
     uint8_t bg, pf_color;
-    int reflect, pf0, pf_y, top, bottom, left, right, lives, win, win_score, time, hud, walls;
+    int reflect, pf0, pf_y, top, bottom, left, right, lives, win, win_score, time, hud, walls, start;
     int nactors, sel;
     scene_actor actors[MAX_ACTORS];
+    int nrules;
+    scene_rule rules[MAX_RULES];
 } scene_def;
 
-extern const char *const scene_behaviors[], *const scene_roles[], *const scene_wins[], *const scene_shots[], *const scene_sounds[];
 
 typedef struct {
     int kind;
@@ -85,12 +94,24 @@ extern a26_project project;
 extern char project_dir[1024];
 extern char status_line[256];
 void set_status(const char *fmt, ...);
+int popup(const char *title, mu_Rect rect);        /* mu_begin_window_ex for windows that open and close */
 const uint32_t *ntsc_palette_rgb(void);
 void draw_atari_color(mu_Rect r, uint8_t color);
 /* assets of the open project */
 asset *find_asset(int kind, const char *name);
+asset *scene_other(int i);                         /* i-th scene of the project, or NULL */
 int asset_names(int kind, const char **names, int max);
 void studio_run_scene(const char *scene);
+int studio_add_asset(const char *path);           /* -1 when it cannot be read */
+void studio_open_project(const char *dir);
+void studio_select(const char *asset_name);
+void studio_load_preview(const char *dir);        /* assets of dir, without opening it */
+
+/* maker_ui.c */
+void maker_page(void);
+void library_open(asset *a);                      /* sprite: replace it; scene: add an actor */
+void library_window(void);
+void library_row(asset *a);
 
 /* assets_io.c */
 int asset_load(asset *a, const char *path);
@@ -105,6 +126,8 @@ void edit_song(asset *a);
 void edit_phrase(asset *a);
 void edit_logo(asset *a);
 void edit_scene(asset *a);
+void scene_draw(const scene_def *sc, mu_Rect r);  /* 480 x 2 * lines */
+void scene_add_from_library(asset *a, const char *sprite, int group);
 int color_picker(const char *title, uint8_t *color);
 void pick_color(asset *owner, uint8_t *target);
 

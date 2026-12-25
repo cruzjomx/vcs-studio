@@ -2,6 +2,9 @@
  * main.c - the a26 command line tool.
  *
  *   a26 new <name> [--template t] [--pal] [--no-avox]   create a project
+ *   a26 make <name> [--game g] ...                     complete game, no code
+ *   a26 export [file.bin]                              build and copy the ROM
+ *   a26 library list|add                               ready-made assets
  *   a26 build                                          build build/<name>.bin
  *   a26 run [--stella|--emu] [--avox]                  build and play
  *   a26 check [--frames n]                             hardware budget report
@@ -34,6 +37,8 @@
 #include "util.h"
 #include "driver.h"
 #include "pftemplates.h"
+#include "library.h"
+#include "maker.h"
 
 static a26_project proj;
 static char err[1024];
@@ -86,6 +91,17 @@ static int replace_if_changed(const char *tmp, const char *path)
 }
 
 /* ------------------------------------------------------------------------ */
+/* the game name is the folder name: letters, digits and '_' */
+static void name_from_folder(const char *dir)
+{
+    const char *base = strrchr(dir, '/');
+    base = base && base[1] ? base + 1 : dir;
+    size_t k = 0;
+    for (; *base && k + 1 < sizeof proj.name; base++)
+        proj.name[k++] = (char)(isalnum((unsigned char)*base) ? *base : '_');
+    proj.name[k] = 0;
+}
+
 static int cmd_new(int argc, char **argv)
 {
     const char *name = argc > 1 && argv[1][0] != '-' ? argv[1] : NULL;
@@ -99,16 +115,9 @@ static int cmd_new(int argc, char **argv)
     copy_tree(src, name);
     snprintf(path, sizeof path, "%s/project.toml", name);
     if (project_load(path, &proj, err, sizeof err)) project_defaults(&proj, name);
-    {
-        /* the game name is the folder name, letters, digits and '_' */
-        const char *base = strrchr(name, '/');
-        base = base && base[1] ? base + 1 : name;
-        size_t k = 0;
-        for (; *base && k + 1 < sizeof proj.name; base++)
-            proj.name[k++] = (char)(isalnum((unsigned char)*base) ? *base : '_');
-        proj.name[k] = 0;
-    }
-    if (flag(argc, argv, "--pal")) { strcpy(proj.standard, "PAL"); proj.lines = 228; }
+    name_from_folder(name);
+    if (flag(argc, argv, "--pal")) project_set_pal(&proj, project_has_scenes(name));
+    if (project_has_scenes(name)) proj.user_display = 0;     /* the engine uses that display data */
     if (flag(argc, argv, "--no-avox")) proj.avox = 0;
     project_save(path, &proj);
     snprintf(path, sizeof path, "%s/build", name);
@@ -131,6 +140,11 @@ static void explain(void)
     char *log = file_read("build/make.log", NULL);
     if (!log) return;
     fputs(log, stderr);
+    if (strstr(log, "'--assemble'"))
+        fprintf(stderr, "hint: this cc2600 is older than 0.5: a26 doctor --install\n");
+    if (strstr(log, "CDFJ display data full"))
+        fprintf(stderr, "hint: every visible line costs a byte in each stream. In Project settings (project.toml):\n"
+                        "      fewer visible lines, user_display = 0, or no missiles or line colors.\n");
     if (strstr(log, "region `ram' overflowed"))
         fprintf(stderr, "hint: ARM RAM (2 KB for variables and stack) is full. Make tables const so they\n"
                         "      stay in ROM, or keep big buffers in display data (a26_user_ram()).\n");
@@ -253,7 +267,7 @@ static int cmd_check(int argc, char **argv)
                over, over > 1 ? "s" : "", over > 1 ? "they repeat" : "it repeats");
     printf("  ARM OVERSCAN   %u instructions, %u%% of the Harmony budget%s\n", os_max,
            os_budget ? os_max * 100 / os_budget : 0, os_max > os_budget ? "  <-- too slow for real hardware" : "");
-    char *log = file_read("build/dasm.log", NULL);
+    char *log = file_read("build/asm.log", NULL);
     if (log) {
         for (char *l = strtok(log, "\n"); l; l = strtok(NULL, "\n"))
             if (strstr(l, "free")) printf("  %s\n", l + strspn(l, " "));
@@ -385,6 +399,107 @@ static int cmd_run(int argc, char **argv)
     return run_cmd("vcs-studio --play '%s'", rom);
 }
 
+/* a26 export [file.bin]: build and leave the cartridge where it is wanted */
+static int cmd_export(int argc, char **argv)
+{
+    char rom[256], out[1200];
+    size_t n;
+    if (cmd_build(argc, argv)) return 1;
+    snprintf(out, sizeof out, "%s", argc > 1 && argv[1][0] != '-' ? argv[1] : "");
+    if (!out[0]) snprintf(out, sizeof out, "%s.bin", proj.name);
+    else if (out[strlen(out) - 1] == '/') snprintf(out + strlen(out), sizeof out - strlen(out), "%s.bin", proj.name);
+    snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
+    char *data = file_read(rom, &n);
+    if (!data || file_write(out, data, n)) { free(data); return fail("cannot write %s", out); }
+    free(data);
+    printf("%s: %zu bytes, ready for Stella, Harmony or PlusCart\n", out, n);
+    return 0;
+}
+
+/* a26 library list | add sprite|sfx|song <name> [--as n] */
+static int cmd_library(int argc, char **argv, int in_project)
+{
+    static const char *const groups[] = { "heroes", "enemies", "items", "others" };
+    if (argc < 2 || !strcmp(argv[1], "list")) {
+        printf("Ready-made assets (a26 library add sprite|sfx|song <name> [--as name]):\n");
+        for (int g = 0; g < LIB_GROUPS; g++) {
+            printf("  %-8s", groups[g]);
+            for (int i = 0; i < lib_sprites(); i++) if (lib_sprite_get(i)->group == g) printf(" %s", lib_sprite_get(i)->name);
+            printf("\n");
+        }
+        printf("  %-8s", "sfx");
+        for (int i = 0; i < lib_sounds(); i++) printf(" %s", lib_sound_get(i)->name);
+        printf("\n  %-8s", "songs");
+        for (int i = 0; i < lib_songs(); i++) printf(" %s", lib_song_get(i)->name);
+        printf("\n");
+        return 0;
+    }
+    if (strcmp(argv[1], "add") || argc < 4) return fail("%s", "usage: a26 library list | add sprite|sfx|song <name> [--as name]");
+    if (!in_project) return fail("%s", "a26 library add runs inside a project");
+    const char *as = opt(argc, argv, "--as", argv[3]);
+    char path[600];
+    snprintf(path, sizeof path, "assets/%s.json", as);
+    if (file_exists(path) && !flag(argc, argv, "--force")) return fail("%s exists (use --force to replace it)", path);
+    if (lib_write(argv[2], argv[3], as, 0, ".")) return fail("no \"%s\" of that kind in the library (a26 library list)", argv[3]);
+    printf("%s\n", path);
+    return 0;
+}
+
+static int name_in(const char *const *names, const char *v)
+{
+    for (int i = 0; names[i]; i++) if (!strcmp(names[i], v)) return i;
+    return -1;
+}
+
+/* a26 make <name> [--game g] ...: a complete game without code, up to the .bin */
+static int cmd_make(int argc, char **argv)
+{
+    const char *name = argc > 1 && argv[1][0] != '-' ? argv[1] : NULL;
+    if (!name || !strcmp(name, "list")) {
+        printf("usage: a26 make <name> [--game g] [--hero s] [--enemy s] [--item s] [--levels 1..5]\n"
+               "                [--difficulty easy|normal|hard] [--colors night|ocean|forest|lava|dusk]\n"
+               "                [--music song|none] [--title TEXT] [--seed n] [--pal] [--out file.bin]\n\nGames:\n");
+        for (int i = 0; i < maker_games(); i++) printf("  %-10s %s\n", maker_game_get(i)->name, maker_game_get(i)->desc);
+        printf("\nSprites and songs: a26 library list\n");
+        return !name;
+    }
+    maker_options o;
+    const char *g = opt(argc, argv, "--game", "maze");
+    int k = maker_game_find(g);
+    if (k < 0) return fail("no game \"%s\" (a26 make list)", g);
+    if (file_exists(name)) return fail("%s already exists", name);
+    maker_defaults(&o, k);
+    const char *v;
+    if ((v = opt(argc, argv, "--hero", NULL))) snprintf(o.hero, sizeof o.hero, "%s", v);
+    if ((v = opt(argc, argv, "--enemy", NULL))) snprintf(o.enemy, sizeof o.enemy, "%s", v);
+    if ((v = opt(argc, argv, "--item", NULL))) snprintf(o.item, sizeof o.item, "%s", v);
+    if ((v = opt(argc, argv, "--music", NULL))) snprintf(o.song, sizeof o.song, "%s", v);
+    if (!strcmp(o.song, "none")) o.song[0] = 0;
+    o.levels = atoi(opt(argc, argv, "--levels", "3"));
+    o.seed = (unsigned)atoi(opt(argc, argv, "--seed", "1"));
+    if ((o.difficulty = name_in(maker_difficulties, opt(argc, argv, "--difficulty", "normal"))) < 0) return fail("%s", "--difficulty easy, normal or hard");
+    if ((o.colors = name_in(maker_colors, opt(argc, argv, "--colors", "night"))) < 0) return fail("%s", "--colors night, ocean, forest, lava or dusk");
+    const char *t = opt(argc, argv, "--title", NULL);
+    if (t) {
+        memset(o.title, 0, sizeof o.title);
+        for (int i = 0; i < 6 && t[i]; i++) o.title[i] = (char)(isalnum((unsigned char)t[i]) ? toupper((unsigned char)t[i]) : ' ');
+    }
+    const char *out = opt(argc, argv, "--out", NULL);
+    char outp[2200] = "", cwd[1024];
+    if (out && out[0] != '/' && getcwd(cwd, sizeof cwd)) snprintf(outp, sizeof outp, "%s/%s", cwd, out);
+    else if (out) snprintf(outp, sizeof outp, "%s", out);
+    project_defaults(&proj, name);
+    name_from_folder(name);
+    if (flag(argc, argv, "--pal")) project_set_pal(&proj, 1);
+    if (maker_create(name, &o, &proj, err, sizeof err)) return fail("%s", err);
+    if (chdir(name)) return fail("cannot enter %s", name);
+    printf("%s: %s game, %d level%s, no code\n", name, g, o.levels, o.levels > 1 ? "s" : "");
+    char *args[2] = { "export", outp };
+    if (outp[0] ? cmd_export(2, args) : cmd_build(1, args)) return 1;
+    printf("Play it:   cd %s && a26 run\nChange it: vcs-studio %s\n", name, name);
+    return 0;
+}
+
 static int cmd_flash(int argc, char **argv)
 {
     char rom[256], dst[1024] = "";
@@ -456,8 +571,7 @@ static int cmd_watch(int argc, char **argv)
 static int cmd_doctor(int argc, char **argv)
 {
     static const struct { const char *cmd, *what, *apt; } tools[] = {
-        { "cc2600", "C compiler for the 6507 (cruzjomx fork)", NULL },
-        { "dasm", "6502 assembler", NULL },
+        { "cc2600", "C compiler and assembler for the 6507 (cruzjomx fork, 0.5 or later)", NULL },
         { "arm-none-eabi-gcc", "ARM compiler", "gcc-arm-none-eabi libnewlib-arm-none-eabi" },
         { "stella", "emulator (optional, a26 run --emu works without it)", "stella" },
         { "make", "build tool", "make" },
@@ -469,16 +583,15 @@ static int cmd_doctor(int argc, char **argv)
         char q[128];
         snprintf(q, sizeof q, "command -v %s > /dev/null", tools[i].cmd);
         int ok = !run_cmd("%s", q);
+        /* versions before 0.5 have no built-in assembler */
+        if (ok && !strcmp(tools[i].cmd, "cc2600")) ok = !run_cmd("cc2600 --help | grep -q -- --assemble");
         printf("  %-18s %s  %s\n", tools[i].cmd, ok ? "ok     " : "MISSING", tools[i].what);
         if (ok) continue;
         missing++;
         if (!install) continue;
         if (tools[i].apt) run_cmd("sudo apt-get install -y %s", tools[i].apt);
         else if (!strcmp(tools[i].cmd, "cc2600"))
-            run_cmd("cargo install --git https://github.com/cruzjomx/cc2600");
-        else if (!strcmp(tools[i].cmd, "dasm"))
-            run_cmd("cd /tmp && rm -rf dasm && git clone --depth 1 https://github.com/dasm-assembler/dasm && "
-                    "make -C dasm && sudo install -m 755 dasm/bin/dasm /usr/local/bin/");
+            run_cmd("cargo install --force --git https://github.com/cruzjomx/cc2600");
     }
     if (missing && !install) printf("Run `a26 doctor --install` to install what is missing.\n");
     return missing && !install;
@@ -563,6 +676,7 @@ static int usage(void)
 {
     printf("VCS Studio %s - Atari 2600 development in C (CDFJ)  %s\n\n"
            "usage: a26 <command> [options]\n\n"
+           "  make <name> [--game g]    a complete game without code, up to the .bin (a26 make list)\n"
            "  new <name> [--template t] [--pal] [--no-avox]   create a project\n"
            "            templates: blank, collect, shooter, platformer, rad, pong, breakout, racer\n"
            "  build [--scene s]         build build/<name>.bin (--scene: start at scene s, for testing)\n"
@@ -573,6 +687,8 @@ static int usage(void)
            "                         (playfield --wide: 40 columns, asymmetric)\n"
            "  profile [--html f]        ARM instructions per function\n"
            "  shot [file.png] [--frames n] [--joy UDLRFS]   screenshot\n"
+           "  export [file.bin]         build and copy the ROM where you want it\n"
+           "  library list|add          ready-made sprites, sounds and songs\n"
            "  flash [dir]               copy the ROM to a Harmony/PlusCart SD card\n"
            "  watch                     rebuild when src/, assets/ or project.toml change\n"
            "  assets                    compile assets/*.json into build/assets.c\n"
@@ -642,6 +758,8 @@ int main(int argc, char **argv)
     const char *c = argv[1];
     argc--; argv++;
     if (!strcmp(c, "new")) return cmd_new(argc, argv);
+    if (!strcmp(c, "make")) return cmd_make(argc, argv);
+    if (!strcmp(c, "library")) return cmd_library(argc, argv, file_exists("project.toml"));
     if (!strcmp(c, "doctor")) return cmd_doctor(argc, argv);
     if (!strcmp(c, "voice")) return cmd_voice(argc, argv);
     if (!strcmp(c, "driver")) return cmd_driver(argc, argv);
@@ -658,6 +776,7 @@ int main(int argc, char **argv)
     if (!strcmp(c, "playfield")) return cmd_playfield(argc, argv, 1);
     if (!strcmp(c, "profile")) return cmd_profile(argc, argv);
     if (!strcmp(c, "shot")) return cmd_shot(argc, argv);
+    if (!strcmp(c, "export")) return cmd_export(argc, argv);
     if (!strcmp(c, "flash")) return cmd_flash(argc, argv);
     if (!strcmp(c, "watch")) return cmd_watch(argc, argv);
     if (!strcmp(c, "kernel")) return cmd_kernel(argc, argv);

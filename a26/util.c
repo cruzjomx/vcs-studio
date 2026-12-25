@@ -256,6 +256,14 @@ int project_load(const char *path, a26_project *p, char *err, size_t errlen)
     return 0;
 }
 
+/* 228 visible lines, or 220 with the scene engine, whose actors live in
+ * the display data that those lines would take */
+void project_set_pal(a26_project *p, int scenes)
+{
+    strcpy(p->standard, "PAL");
+    p->lines = scenes ? 220 : 228;
+}
+
 int project_save(const char *path, const a26_project *p)
 {
     FILE *f = fopen(path, "w");
@@ -384,7 +392,7 @@ static const char *prefix_path(const char *env, const char *rel, char *buf, size
 }
 
 /* Puts the directory of the running binary first in PATH, so tools shipped
- * next to it (a26, cc2600, dasm in an AppImage or a prefix) are found. */
+ * next to it (a26, cc2600 in an AppImage or a prefix) are found. */
 void path_prepend_self(void)
 {
     char exe[1024], *slash;

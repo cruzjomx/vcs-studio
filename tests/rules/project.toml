@@ -1,0 +1,10 @@
+[project]
+name = "rulestest"
+version = "1.0"
+
+[video]
+standard = "NTSC"
+kernel_lines = 192
+
+[atarivox]
+enabled = false

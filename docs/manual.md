@@ -1,6 +1,7 @@
 # VCS Studio manual
 
-New to the SDK? Start with the [quick start](quickstart.md), then the
+New to the SDK? [Make a game without code](no-code.md) or follow the
+[quick start](quickstart.md), then the
 [scene guide](rad.md) and the [cookbook](cookbook.md).
 
 1. [Installing](#1-installing)
@@ -23,11 +24,10 @@ New to the SDK? Start with the [quick start](quickstart.md), then the
 See the README for the package list. `a26 doctor` prints what it found:
 
 ```
-VCS Studio 1.0.0 (c) 2026 JCV Games
+VCS Studio 2.1.0 (c) 2026 JCV Games
   SDK      /usr/local/share/vcs-studio/sdk
   headers  /usr/local/share/vcs-studio/cc2600/headers
-  cc2600             ok       C compiler for the 6507 (cruzjomx fork)
-  dasm               ok       6502 assembler
+  cc2600             ok       C compiler and assembler for the 6507 (cruzjomx fork, 0.5 or later)
   arm-none-eabi-gcc  ok       ARM compiler
   stella             ok       emulator (optional, a26 run --emu works without it)
   make               ok       build tool
@@ -42,7 +42,7 @@ command).
 ```
 mygame/
   project.toml      settings
-  src/*.c           your game (ARM side)
+  src/*.c           your game (ARM side); optional when the game is made of scenes
   assets/*.json     sprites, playfields, sounds, songs, phrases, logos, scenes
   build/            generated: a26_config.h, assets.c/.h, cart.a, arm.bin, mygame.bin
   kernel/           optional, after `a26 kernel eject`
@@ -96,8 +96,11 @@ Every option can also be changed in VCS Studio, *Project settings*.
 4. **arm-none-eabi-gcc** compiles the runtime (`sdk/arm`), your `src/*.c` and
    `build/assets.c` for the ARM7TDMI in Thumb mode, linked at `0x800` with
    the Harmony booter, into `build/arm.bin`.
-5. **dasm** assembles `build/cart.a`, which `INCBIN`s the CDFJ driver and
-   `arm.bin`, into the 32 KB ROM.
+5. **cc2600** assembles `build/cart.a`, which `INCBIN`s the CDFJ driver and
+   `arm.bin`, into the 32 KB ROM with its built-in assembler. It also writes
+   `cart.lst` (address, bytes, source) and `cart.sym` (used by `a26 debug`).
+   `A26_ASM=dasm a26 build` assembles with dasm instead; the ROM is the same,
+   byte by byte (`tests/run.sh` checks it when dasm is installed).
 
 Order matters: the ARM code needs the layout that only exists after step 3.
 `sdk/mk/a26.mk` holds the rules; you can call it directly with `make -f`.
@@ -113,7 +116,7 @@ ROM (32 KB, as the Harmony sees it):
 | `$6000-$6FFF` | 6507 bank 1 (cc2600 `bank1`), only if used |
 | `$7000-$7FFF` | 6507 bank 0: the kernel (CDFJ bank 6, power-up bank) |
 
-Banks without 6507 code belong to the ARM; dasm stops if the ARM code grows
+Banks without 6507 code belong to the ARM; the build stops if the ARM code grows
 into a 6507 bank.
 
 Harmony RAM (8 KB at `0x40000000`):
@@ -177,7 +180,7 @@ write ends:
 | `asymmetric` | GRP0 8, GRP1 13, COLUP0 18, PF0 23, PF1 28, COLUP1 33, PF2 38, PF0 43, PF1 48, PF2 53 | 66 |
 
 `a26 build` drops what does not fit in 76 cycles and says so: the
-asymmetric playfield turns missiles, line colors and paddles off; with
+asymmetric playfield turns missiles and line colors off and reads one paddle; with
 missiles and line colors there are no paddles; with missiles, one paddle.
 The pixel each late write reaches: COLUPF from pixel 61 (the playfield left
 of it keeps the previous line's color), COLUP1 from pixel 16 (31 in the
@@ -348,6 +351,9 @@ result before building.
 | Command | Purpose |
 |---|---|
 | `a26 new <name> [--template t] [--pal] [--no-avox]` | new project from `rad`, `collect`, `shooter`, `platformer`, `pong`, `breakout`, `racer` or `blank` |
+| `a26 make <name> [--game g] ...` | a complete game without code, up to the `.bin` ([no code](no-code.md)); `a26 make list` |
+| `a26 export [file.bin]` | build and copy the ROM where you want it |
+| `a26 library list / add sprite\|sfx\|song n [--as m]` | ready-made sprites, sounds and songs |
 | `a26 build [--scene s]` | build `build/<name>.bin`; errors keep file:line and get a hint; warns about `float` and divisions; `--scene` starts the game at scene s |
 | `a26 playfield list / preview t [f.png] / new name --from t` | ready-made playfields ([templates](playfields.md)); `--seed n`, `--wide` |
 | `a26 driver list / install f / info rom / swap rom --to open\|original` | CDFJ drivers ([drivers](drivers.md)) |
@@ -374,8 +380,8 @@ start in the state you want to measure.
 ## 10. VCS Studio
 
 `vcs-studio [project-dir]` opens the editor. Without a project it shows
-the start screen: a name, a folder, PAL or NTSC and an example to start
-from, or a project to open (with the recent ones). The left panel lists
+the start screen: the [game maker](no-code.md), the examples, or a project
+to open (with the recent ones). The left panel lists
 the project's assets and sources and has the build buttons and *Project
 settings* (every option of `project.toml`, including the driver); the
 editor area changes with the selected asset:
@@ -421,7 +427,13 @@ editor area changes with the selected asset:
 - The player has a **Debug** panel: pause, step one frame or one 6507
   instruction, registers, beam position, disassembly and console RAM.
 
-`Ctrl+S` saves every modified asset.
+- **Library**: ready-made sprites, sounds and songs, in their editors and in
+  the scene editor.
+- **Save the .bin**: builds and writes the cartridge file, or copies it to
+  the SD card of a Harmony or PlusCart.
+
+`Ctrl+S` saves every modified asset. `Ctrl+Z` and `Ctrl+Y` undo and redo in
+the asset editors (32 steps).
 
 ## 11. Limits
 

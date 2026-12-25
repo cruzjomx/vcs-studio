@@ -65,6 +65,9 @@ display unsigned char a26_pfa[A26_ROWS];       /* ARM playfield grid, not stream
 display unsigned char a26_pfb[A26_ROWS];
 #endif
 display unsigned char a26_bandwork[A26_MAX_BANDS * 20 + 4];   /* ARM scratch */
+#ifdef A26_HAS_SCENES
+display unsigned char a26_actors[A26_ACTORS_SIZE];            /* scene engine */
+#endif
 display unsigned char a26_user[A26_USER_DISPLAY];
 
 unsigned char X, Y;

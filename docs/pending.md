@@ -1,6 +1,7 @@
 # Pending work
 
 - Open CDFJ has been run on a Harmony with D.J. Pac only; builds of the SDK with it have been checked in the built-in emulator and Stella (which run neither driver) and need a console test.
+- Game maker games have been checked in the emulator (every kind, easiest and hardest level) and three of them in Stella, not on a console, and their difficulty has not been tuned by players.
 - Scenes: one hero per scene; enemies do not shoot each other; chase follows one axis at a time (no path finding); no scrolling scenes.
 
 - AppImage: `make appimage` (packaging/make-appimage.sh) needs `linuxdeploy` and `appimagetool`. The script is written; the AppImage has not been built here. The `.deb` is built and tested.
@@ -9,7 +10,7 @@
 - Digital speech is silent during the ARM calls and on band header lines (the 6507 does not copy AMPLITUDE there).
 - Bands taller than 255 lines.
 - Paddle resolution is one step per body line: header lines are not sampled, so a paddle reads in steps where bands start.
-- The asymmetric playfield, line colors and paddles exclude each other in part (cycle budget, see the manual, section 6).
+- The asymmetric playfield, line colors and the second paddle exclude each other in part (cycle budget, see the manual, section 6).
 
 ---
 (c) 2026 JCV Games
