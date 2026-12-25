@@ -67,11 +67,18 @@ display unsigned char a26_pfb[A26_ROWS];
 display unsigned char a26_bandwork[A26_MAX_BANDS * 20 + 4];   /* ARM scratch */
 #ifdef A26_HAS_SCENES
 display unsigned char a26_actors[A26_ACTORS_SIZE];            /* scene engine */
+#ifdef A26_SCROLLS
+display unsigned char a26_clips[A26_CLIPS_SIZE];              /* sprites cut at the edges */
+#endif
+#ifdef A26_SAVES_SCORES
+display unsigned char a26_best[A26_TABLE_SIZE];               /* best scores */
+#endif
 #endif
 display unsigned char a26_user[A26_USER_DISPLAY];
 
 unsigned char X, Y;
 unsigned char a26_fn, a26_h, a26_t0, a26_t1, a26_c0, a26_c1;
+unsigned char a26_pf0;                  /* PF0 of the frame, back after a text band */
 unsigned char a26_avflags, a26_avspeech, a26_avstatus;
 unsigned char a26_eehi, a26_eelo, a26_eelen;
 unsigned char a26_avbuf[A26_EE_MAX];
@@ -101,7 +108,8 @@ void a26_read_outputs()
     *COLUBK = DSCOMM;
     *COLUPF = DSCOMM;
     *CTRLPF = DSCOMM;
-    *PF0 = DSCOMM;
+    a26_pf0 = DSCOMM;
+    *PF0 = a26_pf0;
     *AUDC0 = DSCOMM;
     *AUDF0 = DSCOMM;
     *AUDV0 = DSCOMM;

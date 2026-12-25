@@ -1,0 +1,5 @@
+{ "type": "scene", "name": "duel", "title": "DUEL", "players": "versus", "win": "score", "win_score": 2,
+  "actors": [
+    { "name": "hero", "sprite": "dot", "behavior": "player", "role": "hero", "x": 40, "y": 60, "color": "0x1E", "shoot": "facing", "points": 1 },
+    { "name": "hero2", "sprite": "dot", "behavior": "player", "role": "hero2", "x": 100, "y": 60, "color": "0x9E", "points": 1 }
+  ] }

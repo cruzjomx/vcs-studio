@@ -25,6 +25,9 @@ static const maker_game games[] = {
     { "catch", "Catch", "Catch what falls, let the bad ones go by", "basket", "bomb", "apple", "happy" },
     { "hunt", "Hunt", "Shoot the enemies that come after you", "wizard", "bat", NULL, "tension" },
     { "survive", "Survive", "Stay alive among bouncing rocks until time runs out", "astronaut", "rock", NULL, "space" },
+    { "river", "River", "Fly up the river, shoot what comes and mind the banks (scrolls)", "jet", "saucer", "star", "tension" },
+    { "climb", "Climb", "Jump from ledge to ledge up a tower three screens high (scrolls)", "cat", "spider", "coin", "adventure" },
+    { "duel", "Duel", "Two players, one arena: the first to five hits wins", "tank", NULL, NULL, "tension" },
     { "crossing", "Crossing", "Cross the traffic and get home", "frog", "truck", "house", "adventure" },
 };
 
@@ -59,7 +62,7 @@ void maker_defaults(maker_options *o, int game)
     o->game = game;
     for (int i = 0; i < 6 && g->name[i]; i++) o->title[i] = (char)toupper((unsigned char)g->name[i]);
     snprintf(o->hero, sizeof o->hero, "%s", g->hero);
-    snprintf(o->enemy, sizeof o->enemy, "%s", g->enemy);
+    snprintf(o->enemy, sizeof o->enemy, "%s", g->enemy ? g->enemy : "");
     snprintf(o->item, sizeof o->item, "%s", g->item ? g->item : "");
     snprintf(o->song, sizeof o->song, "%s", g->song);
     o->levels = 3;
@@ -79,6 +82,7 @@ typedef struct {
     int rows;                  /* visible lines */
     int hh, eh, ih;            /* sprite heights */
     int nact, nrule;
+    int beside;                /* where the second player starts */
     char dir[1100];
 } ctx;
 
@@ -99,6 +103,9 @@ static void scene_head(ctx *c, const char *win, int top, int bottom, int left, i
     if (playfield) fprintf(c->f, "  \"playfield\": \"%s\",\n  \"pf_y\": %d,\n", playfield, pf_y);
     fprintf(c->f, "  \"top\": %d,\n  \"bottom\": %d,\n  \"left\": %d,\n  \"right\": %d,\n  \"lives\": %d,\n  \"win\": \"%s\",\n",
             top, bottom, left, right, 5 - c->o->difficulty, win);
+    if (!strcmp(games[c->o->game].name, "duel")) fprintf(c->f, "  \"players\": \"versus\",\n");
+    else if (c->o->two) fprintf(c->f, "  \"players\": \"coop\",\n");
+    if (c->o->save && !c->level) fprintf(c->f, "  \"save_scores\": true,\n");
     if (c->o->song[0]) fprintf(c->f, "  \"music\": \"song\",\n");
     fprintf(c->f, "  \"sfx\": { \"shoot\": \"shoot\", \"pickup\": \"pickup\", \"hit\": \"hit\", \"die\": \"die\", \"win\": \"win\", \"start\": \"start\" },\n");
 }
@@ -108,6 +115,12 @@ static void actor(ctx *c, const char *name, const char *sprite, const char *beha
 {
     fprintf(c->f, "%s    { \"name\": \"%s\", \"sprite\": \"%s\", \"behavior\": \"%s\", \"role\": \"%s\", \"x\": %d, \"y\": %d, \"speed\": %d, \"animate\": true%s }",
             c->nact++ ? ",\n" : "  \"actors\": [\n", name, sprite, behavior, role, x, y, speed, extra);
+    if (c->o->two && !strcmp(role, "hero")) {
+        /* the second player starts beside the first one, in another color */
+        char ex[200];
+        snprintf(ex, sizeof ex, "%s, \"color\": \"0x9E\"", extra);
+        actor(c, "hero2", sprite, behavior, "hero2", x + c->beside, y, speed, ex);
+    }
 }
 
 static void rule(ctx *c, const char *body)
@@ -163,7 +176,7 @@ static int make_maze(ctx *c)
 static int make_invaders(ctx *c)
 {
     int lines = 2 + (c->hard + 1) / 2, per = 6;
-    if (lines > 3) lines = 3;
+    if (lines > 3 - c->o->two) lines = 3 - c->o->two;      /* the ARM draws two ships and their shots too */
     scene_head(c, "destroy_all", 14, c->rows - 14, 8, 152, NULL, 0);
     actor(c, "hero", "hero", "player_h", "hero", 76, c->rows - 16 - c->hh, 2, ", \"shoot\": \"up\"");
     static const int tint[3] = { 0x5A, 0xCA, 0x3A };
@@ -171,7 +184,7 @@ static int make_invaders(ctx *c)
         char nm[24], ex[160];
         snprintf(nm, sizeof nm, "row%d", r + 1);
         snprintf(ex, sizeof ex, ", \"count\": %d, \"sx\": 16, \"sy\": 0, \"points\": %d, \"shoot\": \"down\", \"fire_rate\": %d%s",
-                 per, 10 * (lines - r), 1 + (c->hard > 2), "");
+                 per, 10 * (lines - r), 1 + (c->hard > 2) + c->o->two, "");
         if (r) snprintf(ex + strlen(ex), sizeof ex - strlen(ex), ", \"color\": \"0x%02X\"", tint[r]);
         actor(c, nm, "enemy", "march", "enemy", 12, 22 + c->level * 6 + r * (c->eh + 8), 1 + c->hard / 2, ex);
     }
@@ -281,10 +294,101 @@ static int make_crossing(ctx *c)
     return 0;
 }
 
+/* A map drawn here: rows of 16 columns, mirrored on the right half */
+static int map(ctx *c, const char *name, const uint64_t *rows, int n)
+{
+    char path[1400];
+    snprintf(path, sizeof path, "%s/assets/%s.json", c->dir, name);
+    return pft_write_json(path, name, 0, rows, n, 8);
+}
+
+static int make_river(ctx *c)
+{
+    uint64_t rows[64];
+    int n = 48 + 4 * c->level, bank = 2, top = 14, bottom = c->rows - 14, enemies = 0, items = 0;
+    if (n > 64) n = 64;
+    char pf[24], nm[24], ex[128];
+    snprintf(pf, sizeof pf, "river%d", c->level + 1);
+    /* the banks move in and out; now and then an island in the middle */
+    for (int r = n - 1; r >= 0; r--) {
+        if (r > n - 24) bank = 2;
+        else if (r % 3 == 0) { bank += rnd(3) - 1; if (bank < 1) bank = 1; if (bank > 5) bank = 5; }
+        rows[r] = 0xFFFF & ~(0xFFFFu >> bank);
+        if (r < n - 26 && r % 14 < 3 && bank < 5) rows[r] |= 0x3;
+    }
+    if (map(c, pf, rows, n)) return -1;
+    scene_head(c, "reach_end", top, bottom, 16, 144, pf, 0);
+    fprintf(c->f, "  \"pf0\": \"0xC0\",\n  \"scroll\": \"up\",\n  \"scroll_speed\": %d,\n", 5 + 2 * c->hard);
+    actor(c, "hero", "hero", "player", "hero", 72, n * 8 - 30, 1 + (c->o->difficulty < 2), ", \"shoot\": \"up\"");
+    int step = 5 - (c->hard > 2);
+    for (int r = n - 26; r > 2 && c->nact < 22; r -= step) {
+        int free = 0;                   /* columns of water at this height */
+        while (free < 16 && ((rows[r] | rows[r + 1]) >> (15 - free) & 1)) free++;
+        int x0 = 16 + free * 4 + 2;
+        if (enemies % 4 == 3 && items < 6) {
+            snprintf(nm, sizeof nm, "item%d", ++items);
+            actor(c, nm, "item", "static", "item", rnd(2) ? x0 + 4 : 160 - x0 - 12, r * 8, 1, ", \"points\": 50");
+            enemies++;
+            continue;
+        }
+        snprintf(nm, sizeof nm, "enemy%d", ++enemies);
+        snprintf(ex, sizeof ex, ", \"points\": 25%s", c->hard > 1 && enemies % 3 == 0 ? ", \"shoot\": \"down\", \"fire_rate\": 3" : "");
+        actor(c, nm, "enemy", "patrol_h", "enemy", enemies & 1 ? x0 + 4 : 160 - x0 - 12, r * 8, 1, ex);
+    }
+    return 0;
+}
+
+static int make_climb(ctx *c)
+{
+    uint64_t rows[64] = { 0 };
+    int n = 40 + 4 * c->level, guards = 0, items = 0, k = 0;
+    if (n > 58) n = 58;
+    char pf[24], nm[24];
+    snprintf(pf, sizeof pf, "tower%d", c->level + 1);
+    /* ledges three rows apart, at the sides and in the middle by turns */
+    for (int r = n - 3; r > 3; r -= 3, k++) rows[r] = k & 1 ? 0x07FFu >> rnd(2) : 0xFFFF & ~(0xFFFFu >> (8 + rnd(2)));
+    if (map(c, pf, rows, n)) return -1;
+    scene_head(c, "goal", 14, c->rows - 14, 16, 144, pf, 0);
+    fprintf(c->f, "  \"scroll\": \"follow\",\n");
+    actor(c, "hero", "hero", "platform", "hero", 24, n * 8 - c->hh, 1 + (c->o->difficulty < 2), "");
+    int last = 0;
+    k = 0;
+    for (int r = n - 3; r > 3; r -= 3, k++) {
+        int middle = k & 1, side = rnd(2);
+        last = r;
+        if (k && k % 2 == 0 && items < 8) {
+            snprintf(nm, sizeof nm, "item%d", ++items);
+            actor(c, nm, "item", "static", "item", side ? 128 : 24, r * 8 - c->ih, 1, "");
+        } else if (middle && k > 1 && (c->hard > 1 || k % 4 == 3) && guards < 6) {
+            snprintf(nm, sizeof nm, "guard%d", ++guards);
+            actor(c, nm, "enemy", "patrol_h", "enemy", side ? 92 : 60, r * 8 - c->eh, 1, "");
+        }
+    }
+    int middle = rows[last] & 1;
+    actor(c, "home", "item", "static", "goal", middle ? 76 : 24, last * 8 - c->ih, 1, ", \"color\": \"0x1E\"");
+    return 0;
+}
+
+static int make_duel(ctx *c)
+{
+    static const char *const kinds[5] = { "arena", "rooms", "border", "arena", "rooms" };
+    uint64_t rows[64];
+    int rh, slow = c->o->difficulty == 2;
+    char pf[24];
+    snprintf(pf, sizeof pf, "place%d", c->level + 1);
+    if (playfield(c, kinds[c->level % 5], pf, rows, &rh)) return -1;
+    scene_head(c, "score", 24, 176, 20, 140, pf, 16);
+    /* the score goes on from level to level */
+    fprintf(c->f, "  \"win_score\": %d,\n", 5 * (c->level + 1));
+    actor(c, "hero", "hero", "player", "hero", 24, 32, 2 - slow, ", \"shoot\": \"facing\", \"points\": 1");
+    actor(c, "hero2", "hero", "player", "hero2", 126, 158, 2 - slow, ", \"shoot\": \"facing\", \"points\": 1, \"color\": \"0x9E\"");
+    return 0;
+}
+
 /* ---- the project ------------------------------------------------------------- */
 int maker_create(const char *dir, const maker_options *o, a26_project *p, char *err, size_t errlen)
 {
-    static int (*const make[])(ctx *) = { make_maze, make_invaders, make_platform, make_catch, make_hunt, make_survive, make_crossing };
+    static int (*const make[])(ctx *) = { make_maze, make_invaders, make_platform, make_catch, make_hunt, make_survive, make_river, make_climb, make_duel, make_crossing };
     const maker_game *g = maker_game_get(o->game);
     char path[1200];
     if (!g) { snprintf(err, errlen, "no such game"); return -1; }
@@ -296,7 +400,7 @@ int maker_create(const char *dir, const maker_options *o, a26_project *p, char *
     snprintf(path, sizeof path, "%s/src", dir);
     dir_make(path);
 
-    const char *want[3][2] = { { "hero", o->hero }, { "enemy", o->enemy }, { "item", g->item ? o->item : NULL } };
+    const char *want[3][2] = { { "hero", o->hero }, { "enemy", g->enemy ? o->enemy : NULL }, { "item", g->item ? o->item : NULL } };
     for (int i = 0; i < 3; i++)
         if (want[i][1] && lib_write("sprite", want[i][1], want[i][0], 0, dir)) {
             snprintf(err, errlen, "no sprite named \"%s\" in the library (a26 library list)", want[i][1]);
@@ -308,10 +412,15 @@ int maker_create(const char *dir, const maker_options *o, a26_project *p, char *
 
     ctx c;
     memset(&c, 0, sizeof c);
+    maker_options own = *o;
+    int duel = !strcmp(g->name, "duel");
+    if (duel) own.two = own.save = 0;           /* always two; nothing to keep */
+    o = &own;
     c.o = o;
+    c.beside = 16;
     c.rows = p->lines - 1;
     c.hh = sprite_height(o->hero);
-    c.eh = sprite_height(o->enemy);
+    c.eh = g->enemy ? sprite_height(o->enemy) : 8;
     c.ih = g->item ? sprite_height(o->item) : 8;
     snprintf(c.dir, sizeof c.dir, "%s", dir);
     for (c.level = 0; c.level < o->levels; c.level++) {

@@ -26,6 +26,7 @@ static void scene_defaults(scene_def *sc)
     sc->reflect = 1;
     sc->top = 12; sc->bottom = project.lines - 13; sc->left = 8; sc->right = 152;
     sc->lives = 3; sc->win_score = 100; sc->hud = 1; sc->walls = 1;
+    sc->scroll_speed = 8; sc->view = -1;
 }
 
 void asset_new(asset *a, int kind, const char *name)
@@ -147,6 +148,10 @@ int asset_load(asset *a, const char *path)
         sc->hud = json_int(j, "hud", 1);
         sc->walls = json_int(j, "walls", 1);
         sc->start = json_int(j, "start", 0);
+        sc->players = index_of(scene_players, json_str(j, "players", "one"), 0);
+        sc->scroll = index_of(scene_scrolls, json_str(j, "scroll", "none"), 0);
+        sc->scroll_speed = json_int(j, "scroll_speed", 8);
+        sc->save_scores = json_int(j, "save_scores", 0);
         const jval *rl = json_get(j, "rules");
         for (int i = 0; rl && rl->type == J_ARR && i < rl->n && sc->nrules < MAX_RULES; i++) {
             const jval *o = &rl->kids[i];
@@ -333,6 +338,10 @@ int asset_save(asset *a)
         if (sc->win == 3) fprintf(f, "  \"win_score\": %d,\n", sc->win_score);
         if (sc->time) fprintf(f, "  \"time\": %d,\n", sc->time);
         if (!sc->hud) fprintf(f, "  \"hud\": false,\n");
+        if (sc->players) fprintf(f, "  \"players\": \"%s\",\n", scene_players[sc->players]);
+        if (sc->scroll) fprintf(f, "  \"scroll\": \"%s\",\n", scene_scrolls[sc->scroll]);
+        if (sc->scroll == 1 || sc->scroll == 2) fprintf(f, "  \"scroll_speed\": %d,\n", sc->scroll_speed);
+        if (sc->save_scores) fprintf(f, "  \"save_scores\": true,\n");
         if (sc->next[0]) fprintf(f, "  \"next\": \"%s\",\n", sc->next);
         if (sc->music[0]) fprintf(f, "  \"music\": \"%s\",\n", sc->music);
         int ns = 0;

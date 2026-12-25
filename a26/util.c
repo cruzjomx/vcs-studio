@@ -256,12 +256,12 @@ int project_load(const char *path, a26_project *p, char *err, size_t errlen)
     return 0;
 }
 
-/* 228 visible lines, or 220 with the scene engine, whose actors live in
+/* 228 visible lines, or 214 with the scene engine, whose actors live in
  * the display data that those lines would take */
 void project_set_pal(a26_project *p, int scenes)
 {
     strcpy(p->standard, "PAL");
-    p->lines = scenes ? 220 : 228;
+    p->lines = scenes ? 214 : 228;
 }
 
 int project_save(const char *path, const a26_project *p)

@@ -128,10 +128,10 @@ void maker_page(void)
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "1. What kind of game?");
     for (int i = 0; i < maker_games(); i++) labels[i] = maker_game_get(i)->label;
-    if (choice(labels, maker_games(), 92, &game)) {
+    if (choice(labels, maker_games(), 64, &game)) {
         maker_options old = opts;
         maker_defaults(&opts, game);
-        opts.levels = old.levels; opts.difficulty = old.difficulty; opts.colors = old.colors; opts.seed = old.seed;
+        opts.levels = old.levels; opts.difficulty = old.difficulty; opts.colors = old.colors; opts.seed = old.seed; opts.two = old.two; opts.save = old.save;
         if (named) memcpy(opts.title, old.title, sizeof opts.title);
         stale = 1;
     }
@@ -140,7 +140,7 @@ void maker_page(void)
 
     mu_label(ui, "2. Who is in it?");
     stale |= sprite_choice("Hero", 1 << LIB_HERO, opts.hero, sizeof opts.hero);
-    stale |= sprite_choice("Enemy", 1 << LIB_ENEMY, opts.enemy, sizeof opts.enemy);
+    if (maker_game_get(game)->enemy) stale |= sprite_choice("Enemy", 1 << LIB_ENEMY, opts.enemy, sizeof opts.enemy);
     if (maker_game_get(game)->item)
         stale |= sprite_choice(!strcmp(maker_game_get(game)->name, "crossing") ? "Home" : "Item", 1 << LIB_ITEM | 1 << LIB_OTHER, opts.item, sizeof opts.item);
 
@@ -163,6 +163,11 @@ void maker_page(void)
     int lv = opts.levels - 1;
     if (choice(counts, 5, 92, &lv)) { opts.levels = lv + 1; stale = 1; }
     stale |= choice(maker_difficulties, 3, 92, &opts.difficulty);
+    if (strcmp(maker_game_get(game)->name, "duel")) {
+        mu_layout_row(ui, 2, (int[]){ 240, 330 }, 0);
+        if (mu_checkbox(ui, "One or two players together", &opts.two)) stale = 1;
+        if (mu_checkbox(ui, "Keep the best scores (AtariVox, SaveKey)", &opts.save)) stale = 1;
+    }
 
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "5. Its name");
@@ -202,15 +207,15 @@ void maker_page(void)
     if (mu_button(ui, "Surprise me")) {
         srand((unsigned)time(NULL) ^ SDL_GetTicks());
         game = rand() % maker_games();
-        int levels = opts.levels, diff = opts.difficulty;
+        int levels = opts.levels, diff = opts.difficulty, two = opts.two, save = opts.save;
         maker_defaults(&opts, game);
-        opts.levels = levels; opts.difficulty = diff;
+        opts.levels = levels; opts.difficulty = diff; opts.two = two; opts.save = save;
         opts.colors = rand() % n;
         opts.seed = (unsigned)(rand() % 9999) + 1;
         char *dst[3] = { opts.hero, opts.enemy, opts.item };
         for (int g = 0; g < 3; g++) {
             int i;
-            if (g == 2 && !opts.item[0]) break;
+            if (!dst[g][0]) continue;
             do i = rand() % lib_sprites(); while (lib_sprite_get(i)->group != g);
             snprintf(dst[g], sizeof opts.hero, "%s", lib_sprite_get(i)->name);
         }

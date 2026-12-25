@@ -1,0 +1,5 @@
+{ "type": "scene", "name": "up", "title": "UP", "playfield": "map", "scroll": "up", "scroll_speed": 16, "win": "reach_end", "top": 20, "bottom": 180, "hud": false, "lives": 2, "background": "0x80",
+  "actors": [
+    { "name": "hero", "sprite": "dot", "behavior": "player", "role": "hero", "x": 76, "y": 360, "color": "0x1E" },
+    { "name": "mark", "sprite": "dot", "behavior": "static", "role": "decor", "x": 120, "y": 250, "color": "0x44" }
+  ] }

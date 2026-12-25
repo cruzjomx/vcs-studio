@@ -89,8 +89,29 @@ R="$TMP/rules/build/rulestest.bin"
 "$TMP/emu_test" "$R" --frames 160 --pixel 120 150 0x64 --pixel 44 227 0x1E
 "$TMP/emu_test" "$R" --frames 300 --pixel 68 93 0x1E
 
+# two players together and against each other, the camera, the best scores
+# (kept in the EEPROM and shown in the next run)
+cp -r "$ROOT/tests/players" "$TMP/players"
+R="$TMP/players/build/playerstest.bin"
+build_scene() { (cd "$TMP/players" && "$A26" build $1 > /dev/null); }
+build_scene
+G="--input 40 44 S - --input 60 64 F -"
+"$TMP/emu_test" "$R" --frames 130 $G --input 70 100 R - --pixel 72 105 0x1E --pixel 104 165 0x9E
+"$TMP/emu_test" "$R" --frames 130 --input 60 64 F - --pixel 44 105 0x1E --pixel 104 165 0x00     # alone
+"$TMP/emu_test" "$R" --eep "$TMP/scores.eep" --frames 520 $G --input 70 120 R R \
+    --input 400 404 D - --input 410 414 F - --input 420 424 D - --input 430 434 F - --input 440 444 F -
+test "$(od -A n -t x1 -j 12288 -N 9 "$TMP/scores.eep" | tr -d ' ')" = "a59246000042424100"
+"$TMP/emu_test" "$R" --eep "$TMP/scores.eep" --frames 400 --pixel 61 96 0x1E --pixel 69 124 0x0E
+build_scene "--scene duel"
+"$TMP/emu_test" "$R" --frames 190 --input 10 12 R - --input 70 72 F - --pixel 46 105 0x1E --pixel 104 105 0x9E --pixel 71 47 0x0E
+build_scene "--scene up"
+"$TMP/emu_test" "$R" --frames 175 --input 10 60 L - --pixel 30 210 0x0E --pixel 30 163 0x80 --pixel 26 219 0x80   # crushed
+"$TMP/emu_test" "$R" --frames 300 --input 10 60 L - --pixel 80 201 0x1E --pixel 30 145 0x0E                        # and back
+build_scene "--scene follow"
+"$TMP/emu_test" "$R" --frames 100 --input 10 34 U - --input 34 45 R - --input 45 90 U - --pixel 122 119 0x1E --pixel 122 109 0x0E
+
 # the game maker: every kind of game, first and last level, up to the .bin
-for g in maze invaders platform catch hunt survive crossing; do
+for g in maze invaders platform catch hunt survive river climb duel crossing; do
     (cd "$TMP" && "$A26" make "mk_$g" --game "$g" --levels 5 --difficulty hard --out "mk_$g.bin" > /dev/null)
     test "$(wc -c < "$TMP/mk_$g.bin")" -eq 32768
     for l in level1 level5; do
@@ -99,6 +120,12 @@ for g in maze invaders platform catch hunt survive crossing; do
         if grep -q "too slow" "$TMP/mk.log"; then cat "$TMP/mk.log"; exit 1; fi
     done
 done
+for g in maze invaders platform catch hunt survive river climb crossing; do
+    (cd "$TMP" && "$A26" make "mk2_$g" --game "$g" --difficulty hard --two-players --save-scores > /dev/null)
+    (cd "$TMP/mk2_$g" && "$A26" check --scene level3 --frames 400 > ../mk.log) || { cat "$TMP/mk.log"; exit 1; }
+done
+(cd "$TMP" && "$A26" make mk2_pal --game river --pal --two-players --save-scores > /dev/null)
+(cd "$TMP/mk2_pal" && "$A26" check --frames 200 | grep -q "312..312")
 (cd "$TMP" && "$A26" make mk_pal --game platform --pal --hero cat --enemy bat --item star --colors dusk --music none > /dev/null)
 (cd "$TMP/mk_pal" && "$A26" check --frames 200 | grep -q "312..312")
 (cd "$TMP" && "$A26" new radpal --template rad --pal > /dev/null && cd radpal && "$A26" check --frames 200 | grep -q "312..312")

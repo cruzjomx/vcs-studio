@@ -24,8 +24,10 @@ B           := build
 
 ARMCC       := $(TOOLCHAIN)-gcc
 OBJCOPY     := $(TOOLCHAIN)-objcopy
+# -fno-ipa-ra: with it GCC forgets that a Thumb-1 function returns through r0
+# (pop {r0}; bx r0) and keeps using the old value after the call
 ARM_CFLAGS  := -mcpu=arm7tdmi -mthumb -Os -std=gnu11 -Wall -Wextra \
-               -ffunction-sections -fdata-sections -fno-tree-loop-distribute-patterns -fno-unwind-tables -fno-asynchronous-unwind-tables \
+               -ffunction-sections -fdata-sections -fno-tree-loop-distribute-patterns -fno-ipa-ra -fno-unwind-tables -fno-asynchronous-unwind-tables \
                -I$(A26_SDK)/arm -I$(A26_SDK)/shared -I$(B) -Isrc $(ARMDEFS)
 ARM_LDFLAGS := -T $(A26_SDK)/arm/boot/custom.boot.lds -nostartfiles \
                -Wl,--gc-sections,--build-id=none,-Map=$(B)/arm.map -lgcc

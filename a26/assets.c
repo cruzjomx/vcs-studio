@@ -40,6 +40,7 @@ static void kernel_options(const a26_project *p, int *m, int *c, int *a, int *pa
 
 /* The scene engine is built in (and its actors take display data) only
  * when the project has a scene. */
+/* 0 = no scenes, else SCENES_ANY and what they use */
 int project_has_scenes(const char *dir)
 {
     char path[1100], e[256];
@@ -47,13 +48,54 @@ int project_has_scenes(const char *dir)
     DIR *d = opendir(path);
     struct dirent *de;
     int found = 0;
-    while (d && !found && (de = readdir(d))) {
+    while (d && (de = readdir(d))) {
         size_t n = strlen(de->d_name);
         if (n < 6 || strcmp(de->d_name + n - 5, ".json")) continue;
         snprintf(path, sizeof path, "%s/assets/%s", dir, de->d_name);
         jval *j = json_load(path, e, sizeof e);
-        found = j && !strcmp(json_str(j, "type", ""), "scene");
+        if (j && !strcmp(json_str(j, "type", ""), "scene")) {
+            found |= SCENES_ANY;
+            if (strcmp(json_str(j, "scroll", "none"), "none")) found |= SCENES_SCROLL;
+            if (json_int(j, "save_scores", 0)) found |= SCENES_SAVE;
+        }
         json_free(j);
+    }
+    if (d) closedir(d);
+    return found;
+}
+
+/* TIM64T values of VBLANK and OVERSCAN for a frame with blank lines without
+ * picture. Each wait ends at the first line edge after 64 cycles per unit
+ * plus a fixed part (measured: 40 and -4 cycles), so the two values must add
+ * up to the right number of lines and neither may end close to an edge,
+ * where a few cycles of the program would make a line more or less. */
+static void blank_timers(int blank, int spare, int *vb, int *os)
+{
+    int want = spare * 55 / 100, best = -1000;
+    for (int v = want - 6; v <= want + 6; v++) {
+        for (int o = 8; o < 200; o++) {
+            int cv = 64 * v + 40, co = 64 * o - 4;
+            if ((cv + 75) / 76 + (co + 75) / 76 != blank - 2) continue;
+            int mv = cv % 76, mo = co % 76;
+            if (mv > 38) mv = 76 - mv;
+            if (mo > 38) mo = 76 - mo;
+            int margin = mv < mo ? mv : mo, off = v > want ? v - want : want - v;
+            int score = (margin > 16 ? 16 : margin) * 4 - off;
+            if (score > best) { best = score; *vb = v; *os = o; }
+        }
+    }
+}
+
+/* Is there C code in src/? Without it nobody uses the display data that
+ * user_display reserves, and scenes can have it. */
+static int has_code(void)
+{
+    DIR *d = opendir("src");
+    struct dirent *de;
+    int found = 0;
+    while (d && !found && (de = readdir(d))) {
+        size_t n = strlen(de->d_name);
+        found = n > 2 && !strcmp(de->d_name + n - 2, ".c");
     }
     if (d) closedir(d);
     return found;
@@ -63,6 +105,11 @@ int config_write(const char *path, const a26_project *p)
 {
     char drv[1100], derr[512];
     driver_info di = { 0 };
+    int sf = project_has_scenes(".");
+    char scenes[256] = "";
+    if (sf) snprintf(scenes, sizeof scenes, "#define A26_HAS_SCENES 1\n#define A26_ACTORS_SIZE 434\n%s%s",
+                     sf & SCENES_SCROLL ? "#define A26_SCROLLS 1\n#define A26_CLIPS_SIZE 83\n" : "",
+                     sf & SCENES_SAVE ? "#define A26_SAVES_SCORES 1\n#define A26_TABLE_SIZE 32\n" : "");
     if (driver_resolve(p->driver, p->driver_file, drv, sizeof drv, derr, sizeof derr)) {
         fprintf(stderr, "a26: %s\n", derr);
         return -1;
@@ -84,10 +131,8 @@ int config_write(const char *path, const a26_project *p)
     /* EEPROM frames replace the kernel by a timed wait; TIM64T takes at
      * most 255, so the wait is split in two */
     int ktim = (lines * 76 + 40) / 64 - 1, ktim1 = ktim > 200 ? 200 : ktim, ktim2 = ktim - ktim1;
-    /* The overscan timer starts mid-line, at a fixed cycle after the last
-     * band; one unit less keeps its expiry about 38 cycles before the line
-     * edge, with margin on both sides for Stella and real consoles. */
     int vb = spare * 55 / 100, os = spare - vb - 1;
+    blank_timers(total - lines, spare, &vb, &os);
     FILE *f = fopen(path, "w");
     if (!f) return -1;
     fprintf(f,
@@ -99,16 +144,16 @@ int config_write(const char *path, const a26_project *p)
         "#define A26_MISSILES %d\n#define A26_LINE_COLORS %d\n#define A26_ASYM %d\n"
         "#define A26_PADDLES %d\n#define A26_PAD_ON %d\n#define A26_KEYPAD %d\n#define A26_VBLANK_ON %d\n"
         "#define A26_GRID_ROWS %d\n"
-        "#define A26_AVOX %d\n#define A26_USER_DISPLAY %d\n"
+        "#define A26_AVOX %d\n#define A26_SPEECH_QUEUE %d\n#define A26_USER_DISPLAY %d\n"
         "#define A26_MAX_SPRITES %d\n#define A26_SAVE_BASE 0x%04X\n"
         "#define A26_DRIVER_OPEN %d\n#define A26_EXTRA_RAM 0x%08Xu\n#define A26_EXTRA_SIZE %u\n"
         "%s#define CDFJ_DRIVER \"%s\"\n"
         "#define CDFJ_ARM_BIN \"build/arm.bin\"\n#endif\n",
         A26_COPYRIGHT, p->name, pal, lines, lines - 1, vb, os, ktim1, ktim2,
         m, col, asym, pad, pad != 0, key, pad ? 0x82 : 2, lines / 2 + 1,
-        p->avox ? 1 : 0, p->user_display, p->max_sprites < 1 ? 1 : p->max_sprites > 48 ? 48 : p->max_sprites,
+        p->avox || (sf & SCENES_SAVE) ? 1 : 0, p->avox ? 128 : 8, sf && !has_code() ? 0 : p->user_display, p->max_sprites < 1 ? 1 : p->max_sprites > 48 ? 48 : p->max_sprites,
         p->save_base, di.open, di.extra_ram, di.extra_size,
-        project_has_scenes(".") ? "#define A26_HAS_SCENES 1\n#define A26_ACTORS_SIZE 434\n" : "", drv);
+        scenes, drv);
     fclose(f);
     /* the same options for the kernel assembly (build/a26_config.asm) */
     char apath[1100];
@@ -526,12 +571,16 @@ static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const
 /* ---- scenes (RAD) ------------------------------------------------------------ */
 /* the values match the enums of sdk/arm/a26.h */
 enum { SB_STATIC, SB_PLAYER, SB_PLAYER_H, SB_PLAYER_V, SB_PADDLE, SB_PATROL_H, SB_PATROL_V, SB_BOUNCE, SB_CHASE, SB_RANDOM, SB_FALL, SB_PLATFORM, SB_MARCH };
-enum { SR_HERO, SR_ENEMY, SR_ITEM, SR_GOAL, SR_DECOR };
+enum { SR_HERO, SR_ENEMY, SR_ITEM, SR_GOAL, SR_DECOR, SR_HERO2 };
+enum { SS_NONE, SS_UP, SS_DOWN, SS_FOLLOW };
+enum { SW_END = 6 };
 #define SCENE_SOUNDS 6
 const char *const scene_behaviors[] = { "static", "player", "player_h", "player_v", "paddle", "patrol_h", "patrol_v",
                                         "bounce", "chase", "random", "fall", "platform", "march", NULL };
-const char *const scene_roles[] = { "hero", "enemy", "item", "goal", "decor", NULL };
-const char *const scene_wins[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", NULL };
+const char *const scene_roles[] = { "hero", "enemy", "item", "goal", "decor", "hero2", NULL };
+const char *const scene_wins[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", "reach_end", NULL };
+const char *const scene_players[] = { "one", "coop", "versus", NULL };
+const char *const scene_scrolls[] = { "none", "up", "down", "follow", NULL };
 const char *const scene_shots[] = { "none", "up", "down", "facing", "aimed", NULL };
 const char *const scene_sounds[] = { "shoot", "pickup", "hit", "die", "win", "start", NULL };
 const char *const rule_whens[] = { "start", "touch", "shot", "fire", "die", "every", "score", "time_left", "left", NULL };
@@ -657,7 +706,8 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
     int rows = p->lines - 1;
     if (!actors || actors->type != J_ARR || !actors->n) { snprintf(err, errlen, "scene %s: no \"actors\"", id); return -1; }
     if (actors->n > 24) { snprintf(err, errlen, "scene %s: %d actors, at most 24 kinds", id, actors->n); return -1; }
-    int scene_walls = json_int(a, "walls", 1);
+    /* without a playfield there is nothing to test */
+    int scene_walls = json_int(a, "walls", json_str(a, "playfield", "")[0] || json_int(a, "pf0", 0)), heroes[2] = { 0, 0 };
 
     fprintf(c, "static const a26_actor_def scene_%s_actors[] = {\n", id);
     for (int i = 0; i < actors->n; i++) {
@@ -674,6 +724,8 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
         int r = scene_enum(ac, "role", scene_roles,
                            b == SB_PLAYER || b == SB_PLAYER_H || b == SB_PLAYER_V || b == SB_PADDLE || b == SB_PLATFORM ? "hero" : "enemy", where, err, errlen);
         if (r < 0) return -1;
+        heroes[0] += r == SR_HERO;
+        heroes[1] += r == SR_HERO2;
         int sh = scene_enum(ac, "shoot", scene_shots, "none", where, err, errlen);
         if (sh < 0) return -1;
         int count = json_int(ac, "count", 1);
@@ -746,17 +798,44 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
     snprintf(where, sizeof where, "scene %s", id);
     int win = scene_enum(a, "win", scene_wins, "none", where, err, errlen);
     if (win < 0) return -1;
+    int players = scene_enum(a, "players", scene_players, "one", where, err, errlen);
+    int scroll = scene_enum(a, "scroll", scene_scrolls, "none", where, err, errlen);
+    if (players < 0 || scroll < 0) return -1;
+    if (players && !heroes[1]) {
+        snprintf(err, errlen, "%s: players \"%s\" needs an actor with the role \"hero2\" for the second player", where, scene_players[players]);
+        return -1;
+    }
+    if (players && !heroes[0]) { snprintf(err, errlen, "%s: two players, but no actor has the role \"hero\"", where); return -1; }
+    int speed = json_int(a, "scroll_speed", 8), top = json_int(a, "top", 12), bottom = json_int(a, "bottom", rows - 12);
+    if (scroll) {
+        if (!pf_rows) { snprintf(err, errlen, "%s: scrolling needs a playfield", where); return -1; }
+        if (pf_rows > 255 || pf_rh > 64 || (pf_rh & (pf_rh - 1))) {
+            snprintf(err, errlen, "%s: a scrolling playfield has rows of 2, 4, 8, 16, 32 or 64 lines (\"%s\" has %d) and at most 255 rows", where, pfn, pf_rh);
+            return -1;
+        }
+        if (pf_rows * pf_rh <= bottom - top) {
+            snprintf(err, errlen, "%s: \"%s\" is %d lines high and the arena %d: nothing to scroll, add rows to the playfield",
+                     where, pfn, pf_rows * pf_rh, bottom - top);
+            return -1;
+        }
+        if (speed < 1 || speed > 64) { snprintf(err, errlen, "%s: scroll_speed %d, 1..64 (lines per 16 frames)", where, speed); return -1; }
+        if (p->asym && ((top & 1) || pf_rh < 2)) { snprintf(err, errlen, "%s: \"top\" must be even to scroll 40 columns", where); return -1; }
+    }
+    if (win == SW_END && scroll != SS_UP && scroll != SS_DOWN) {
+        snprintf(err, errlen, "%s: win \"reach_end\" is for scroll \"up\" or \"down\"; use a goal actor instead", where);
+        return -1;
+    }
     const char *mode = json_str(a, "pf_mode", "reflect");
     char title[7] = { 0 };
     const char *tt = json_str(a, "title", id);
     for (int k = 0; k < 6 && tt[k]; k++) title[k] = (char)toupper((unsigned char)tt[k]);
     fprintf(c, "static const a26_scene scene_%s = {\n    scene_%s_actors, %d, 0x%02X, 0x%02X, %d, 0x%02X, %s, %s, %d, %d, %d,\n"
-               "    %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n    { %d, %d, %d, %d, %d, %d }, \"%s\", %s, %d\n};\n\n",
+               "    %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n    { %d, %d, %d, %d, %d, %d }, \"%s\", %s, %d, %d, %d, %d\n};\n\n",
             id, id, actors->n, json_int(a, "background", 0) & 0xFE, json_int(a, "pf_color", 0x0E) & 0xFE,
             strcmp(mode, "repeat") ? 1 : 0, json_int(a, "pf0", 0) & 0xF0, pf16, pf40, pf_rows, pf_rh, json_int(a, "pf_y", 0),
-            json_int(a, "top", 12), json_int(a, "bottom", rows - 12), json_int(a, "left", 8), json_int(a, "right", 152),
+            top, bottom, json_int(a, "left", 8), json_int(a, "right", 152),
             json_int(a, "lives", 3), win, json_int(a, "hud", 1), next, music, json_int(a, "time", 0), json_int(a, "win_score", 100),
-            sfx[0], sfx[1], sfx[2], sfx[3], sfx[4], sfx[5], title, rules, nrules);
+            sfx[0], sfx[1], sfx[2], sfx[3], sfx[4], sfx[5], title, rules, nrules, players, scroll, speed);
     return 0;
 }
 

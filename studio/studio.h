@@ -14,7 +14,7 @@
 
 #define MAX_FRAMES  16
 #define MAX_HEIGHT  64
-#define MAX_PF_ROWS 64
+#define MAX_PF_ROWS 128
 #define MAX_SFX     128
 #define MAX_EVENTS  256
 #define MAX_CODES   256
@@ -50,6 +50,8 @@ typedef struct {
     char title[8], playfield[64], next[64], music[64], sfx[6][64];
     uint8_t bg, pf_color;
     int reflect, pf0, pf_y, top, bottom, left, right, lives, win, win_score, time, hud, walls, start;
+    int players, scroll, scroll_speed, save_scores;
+    int view;                  /* editor only: first map line shown, -1 = where the scene starts */
     int nactors, sel;
     scene_actor actors[MAX_ACTORS];
     int nrules;

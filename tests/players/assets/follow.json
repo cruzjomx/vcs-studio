@@ -1,0 +1,5 @@
+{ "type": "scene", "name": "follow", "title": "FOLLOW", "playfield": "map", "scroll": "follow", "win": "goal", "top": 20, "bottom": 180, "hud": false, "background": "0x80",
+  "actors": [
+    { "name": "hero", "sprite": "dot", "behavior": "player", "role": "hero", "x": 76, "y": 370, "color": "0x1E", "speed": 4 },
+    { "name": "goal", "sprite": "dot", "behavior": "static", "role": "goal", "x": 120, "y": 4, "color": "0x44" }
+  ] }

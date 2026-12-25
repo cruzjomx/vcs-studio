@@ -15,7 +15,7 @@
 #include "a26.h"
 #include "a26_internal.h"
 
-#define QSIZE 128
+#define QSIZE A26_SPEECH_QUEUE
 
 __attribute__((weak)) const uint8_t *const a26_phrases[] = { 0 };
 

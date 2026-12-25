@@ -45,6 +45,7 @@ static int cdfj;
 static uc_engine *uc;
 static uc_hook code_hook, mem_hook;
 static uint32_t misaligned, misaligned_pc, misaligned_addr;
+static uint32_t faults, fault_pc;       /* calls that did not return */
 /* debugger: ARM breakpoints and a watched ARM address range */
 static uint32_t arm_bp[8], arm_regs[16], watch_lo, watch_hi, watch_pc, watch_addr, watch_val;
 static int narm_bp, arm_hit, watch_hit;
@@ -116,8 +117,12 @@ static void arm_call(void)
     instr_now = 0;
     uc_reg_write(uc, UC_ARM_REG_SP, &sp);
     uc_reg_write(uc, UC_ARM_REG_LR, &lr);
-    if (uc_emu_start(uc, ARM_ENTRY | 1, ARM_RETURN, 0, ARM_LIMIT) != UC_ERR_OK)
-        fprintf(stderr, "a26emu: ARM fault after %u instructions\n", instr_now);
+    if (uc_emu_start(uc, ARM_ENTRY | 1, ARM_RETURN, 0, ARM_LIMIT) != UC_ERR_OK) {
+        uint32_t pc = 0;
+        uc_reg_read(uc, UC_ARM_REG_PC, &pc);
+        if (!faults++) fprintf(stderr, "a26emu: ARM fault at 0x%08X after %u instructions\n", pc, instr_now);
+        fault_pc = pc;
+    }
     if (stats.calls < A26EMU_MAX_CALLS) stats.instr[stats.calls++] = instr_now;
     stats.total += instr_now;
 }
@@ -248,6 +253,12 @@ void a26emu_avox(int on) { avox_attach(on); }
 int a26emu_speech(uint8_t *dst, int max) { return avox_take_speech(dst, max); }
 uint8_t *a26emu_eeprom(void) { return avox_eeprom(); }
 uint8_t *a26emu_display_data(void) { return emu_dpc_mem() + 0x800; }
+
+uint32_t a26emu_faults(uint32_t *pc)
+{
+    if (pc) *pc = fault_pc;
+    return faults;
+}
 
 uint32_t a26emu_misaligned(uint32_t *pc, uint32_t *addr)
 {

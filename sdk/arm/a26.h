@@ -343,10 +343,17 @@ enum {
     B_STATIC, B_PLAYER, B_PLAYER_H, B_PLAYER_V, B_PADDLE, B_PATROL_H, B_PATROL_V,
     B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_PLATFORM, B_MARCH, B_BEHAVIORS
 };
-/** Roles: what touching an actor does. */
-enum { R_HERO, R_ENEMY, R_ITEM, R_GOAL, R_DECOR, R_ROLES };
+/** Roles: what touching an actor does. R_HERO2 is the second player: right
+ *  port, only there in a game for two. */
+enum { R_HERO, R_ENEMY, R_ITEM, R_GOAL, R_DECOR, R_HERO2, R_ROLES };
+/** Players of a scene: one; one or two together, chosen on the title
+ *  screen; two against each other. */
+enum { PLAYERS_ONE, PLAYERS_COOP, PLAYERS_VERSUS };
+/** Scrolling of a playfield taller than the arena: the camera climbs or
+ *  goes down by itself, or follows the hero. */
+enum { SCROLL_NONE, SCROLL_UP, SCROLL_DOWN, SCROLL_FOLLOW };
 /** Win rules. */
-enum { WIN_NONE, WIN_COLLECT_ALL, WIN_DESTROY_ALL, WIN_SCORE, WIN_TIME, WIN_GOAL };
+enum { WIN_NONE, WIN_COLLECT_ALL, WIN_DESTROY_ALL, WIN_SCORE, WIN_TIME, WIN_GOAL, WIN_END };
 /** Shots. */
 enum { SHOT_NONE, SHOT_UP, SHOT_DOWN, SHOT_FACING, SHOT_AIMED };
 /** Scene sounds (indexes of a26_scene.sfx). */
@@ -411,6 +418,8 @@ typedef struct {
     const char *title;                 /**< up to 6 characters, title screen */
     const a26_rule *rules;
     uint8_t nrules;
+    uint8_t players;                   /**< PLAYERS_* */
+    uint8_t scroll, scroll_speed;      /**< SCROLL_*, lines per 16 frames */
 } a26_scene;
 extern const a26_scene *const a26_scenes[];
 /** The scene the game starts with ("start": true, or the first one). */
@@ -426,7 +435,7 @@ typedef struct {
     uint8_t w, h;
     uint8_t sprite, behavior, role;
     uint8_t speed, hits;
-    uint8_t touching;          /**< the hero touched it in the last frame */
+    uint8_t touching;          /**< players touching it in the last frame (bits) */
 } a26_actor;
 #define A26_MAX_ACTORS 24
 
@@ -440,6 +449,15 @@ void scene_run(void);
 int scene_now(void);
 /** Score and lives of the game in progress. */
 uint32_t scene_score(void);
+/** Score of player 0 or 1 (the second one counts apart in versus games). */
+uint32_t scene_score_of(int player);
+/** Players in the game: 1 or 2. */
+int scene_players(void);
+/** First line of the map on screen; an actor is drawn at y - scene_camera()
+ *  + top. 0 in scenes that do not scroll. */
+int scene_camera(void);
+/** Best scores (rank 0..4): initials receives 3 letters and a zero. */
+uint32_t scene_best(int rank, char *initials);
 void scene_add_score(int points);
 int scene_lives(void);
 void scene_set_lives(int n);

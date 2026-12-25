@@ -71,6 +71,7 @@ int  a26emu_speech(uint8_t *dst, int max);
 uint8_t *a26emu_eeprom(void);
 /** Misaligned ARM word/halfword accesses since load (fatal in Stella,
  *  silently wrong on hardware); pc/addr of the first one. */
+uint32_t a26emu_faults(uint32_t *pc);           /* ARM calls that never returned */
 uint32_t a26emu_misaligned(uint32_t *pc, uint32_t *addr);
 /** 4 KB display data RAM of a CDFJ cartridge (offset 0 = DD offset 0). */
 uint8_t *a26emu_display_data(void);

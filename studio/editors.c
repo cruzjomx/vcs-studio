@@ -308,7 +308,7 @@ void edit_playfield(asset *a)
     }
     mu_label(ui, pft_get(tpl)->desc);
 
-    int ch = a->rows > 24 ? (a->rows > 40 ? 7 : 10) : 18, cw = wide ? 13 : 22;
+    int ch = a->rows > 64 ? 5 : a->rows > 40 ? 8 : a->rows > 24 ? 12 : 18, cw = wide ? 13 : 22;
     mu_layout_row(ui, 2, (int[]){ a->pf_w * cw + 6, -1 }, a->rows * ch + 4);
     mu_layout_begin_column(ui);
     grid(a, a->pf_w, a->rows, cw, ch, pf_get, pf_set, NULL);

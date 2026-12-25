@@ -1,0 +1,7 @@
+{ "type": "scene", "name": "coop", "start": true, "title": "TWO", "players": "coop", "save_scores": true, "win": "collect_all",
+  "actors": [
+    { "name": "hero", "sprite": "dot", "behavior": "player", "role": "hero", "x": 40, "y": 60, "color": "0x1E" },
+    { "name": "hero2", "sprite": "dot", "behavior": "player", "role": "hero2", "x": 100, "y": 120, "color": "0x9E" },
+    { "name": "left", "sprite": "dot", "behavior": "static", "role": "item", "x": 70, "y": 60, "color": "0x44", "points": 30 },
+    { "name": "right", "sprite": "dot", "behavior": "static", "role": "item", "x": 130, "y": 120, "color": "0x64", "points": 40 }
+  ] }

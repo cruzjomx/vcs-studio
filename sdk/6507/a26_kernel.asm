@@ -262,7 +262,9 @@ a26_draw_bands SUBROUTINE
         stx VDELP0
         stx VDELP1
         stx HMCLR
+        ldx a26_pf0             ; the text cleared it (0 with 40 columns)
         sta WSYNC
+        stx PF0                 ; 3
         jmp .next
 
 ; The same delay for frames without bands (EEPROM transfers).

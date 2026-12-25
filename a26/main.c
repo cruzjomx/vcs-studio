@@ -201,7 +201,7 @@ static int load_rom(void)
     unsigned char *rom = (unsigned char *)file_read(path, &n);
     if (!rom || a26emu_load(rom, n)) { free(rom); return fail("cannot load %s", path); }
     free(rom);
-    a26emu_avox(proj.avox);
+    a26emu_avox(proj.avox || (project_has_scenes(".") & SCENES_SAVE));
     a26emu_set_pal(!strcmp(proj.standard, "PAL"));
     a26emu_keypad(!strcmp(proj.controllers, "keypad"), 0);
     return 0;
@@ -283,6 +283,15 @@ static int cmd_check(int argc, char **argv)
         printf("  ARM RAM        %lu of 2048 bytes for variables (the stack uses the rest)%s\n",
                ds + bs, ds + bs > 1536 ? "  <-- little stack left" : "");
         free(map);
+    }
+    uint32_t fpc, nf = a26emu_faults(&fpc);
+    if (nf) {
+        char cmd[128], fn[256] = "?";
+        snprintf(cmd, sizeof cmd, "arm-none-eabi-addr2line -f -e build/arm.elf 0x%x", fpc);
+        FILE *p = popen(cmd, "r");
+        if (p) { if (!fgets(fn, sizeof fn, p)) strcpy(fn, "?"); pclose(p); fn[strcspn(fn, "\n")] = 0; }
+        printf("  ARM ERROR      the game stopped in %u frames, at 0x%08X in %s()\n", nf, fpc, fn);
+        bad++;
     }
     uint32_t mpc, maddr, mis = a26emu_misaligned(&mpc, &maddr);
     if (mis) {
@@ -469,7 +478,8 @@ static int cmd_make(int argc, char **argv)
     if (!name || !strcmp(name, "list")) {
         printf("usage: a26 make <name> [--game g] [--hero s] [--enemy s] [--item s] [--levels 1..5]\n"
                "                [--difficulty easy|normal|hard] [--colors night|ocean|forest|lava|dusk]\n"
-               "                [--music song|none] [--title TEXT] [--seed n] [--pal] [--out file.bin]\n\nGames:\n");
+               "                [--music song|none] [--title TEXT] [--seed n] [--two-players]\n"
+               "                [--save-scores] [--pal] [--out file.bin]\n\nGames:\n");
         for (int i = 0; i < maker_games(); i++) printf("  %-10s %s\n", maker_game_get(i)->name, maker_game_get(i)->desc);
         printf("\nSprites and songs: a26 library list\n");
         return !name;
@@ -488,6 +498,8 @@ static int cmd_make(int argc, char **argv)
     if (!strcmp(o.song, "none")) o.song[0] = 0;
     o.levels = atoi(opt(argc, argv, "--levels", "3"));
     o.seed = (unsigned)atoi(opt(argc, argv, "--seed", "1"));
+    o.two = flag(argc, argv, "--two-players");
+    o.save = flag(argc, argv, "--save-scores");
     if ((o.difficulty = name_in(maker_difficulties, opt(argc, argv, "--difficulty", "normal"))) < 0) return fail("%s", "--difficulty easy, normal or hard");
     if ((o.colors = name_in(maker_colors, opt(argc, argv, "--colors", "night"))) < 0) return fail("%s", "--colors night, ocean, forest, lava or dusk");
     const char *t = opt(argc, argv, "--title", NULL);

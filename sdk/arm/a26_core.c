@@ -661,11 +661,14 @@ __attribute__((optimize("O2"))) static void build_display(void)
             uint8_t *gd = k ? g1 : g0, *cd = k ? c1 : c0;
             const uint8_t *src = s->g->gfx + s->frame * s->g->height;
             const uint8_t *col = s->g->colors + (s->g->color_frames > 1 ? s->frame * s->g->height : 0);
-            int base = c + (s->y - bd->top);
-            for (r = 0; r < s->g->height; r++) {
-                gd[base + r] = src[r];
-                cd[base + r] = s->solid ? s->color : col[r];
-            }
+            int base = c + (s->y - bd->top), n = s->g->height;
+            gd += base;
+            cd += base;
+            if (s->solid) {
+                uint8_t v = s->color;
+                for (r = 0; r < n; r++) { gd[r] = src[r]; cd[r] = v; }
+            } else
+                for (r = 0; r < n; r++) { gd[r] = src[r]; cd[r] = col[r]; }
         }
         rec += 8;
         if (bd->mobj >= 0) {
@@ -692,7 +695,11 @@ __attribute__((optimize("O2"))) static void build_display(void)
         {
             const uint8_t *sa = pfa + bd->top, *sb = pfb + bd->top;
             uint8_t *da = p1 + c, *db = p2 + c;
-            for (r = 0; r < h; r++) { da[r] = sa[r]; db[r] = sb[r]; }
+            for (r = h; r >= 4; r -= 4, da += 4, db += 4, sa += 4, sb += 4) {
+                da[0] = sa[0]; da[1] = sa[1]; da[2] = sa[2]; da[3] = sa[3];
+                db[0] = sb[0]; db[1] = sb[1]; db[2] = sb[2]; db[3] = sb[3];
+            }
+            while (r-- > 0) { *da++ = *sa++; *db++ = *sb++; }
         }
 #endif
 #if A26_LINE_COLORS

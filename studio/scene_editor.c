@@ -75,9 +75,40 @@ static void swatch(asset *a, const char *label, uint8_t *c, int allow_none)
 }
 
 /* ---- the screen -------------------------------------------------------------- */
+/* A scene that scrolls is a window on its map: lines view .. view + the
+ * height of the arena. These two return the lines that can be scrolled (0
+ * when the scene stands still) and the line on top of the arena. */
+static int view_max(const scene_def *sc)
+{
+    const asset *pf = sc->scroll ? find_asset(A_PLAYFIELD, sc->playfield) : NULL;
+    int n = pf ? pf->rows * pf->row_height - (sc->bottom - sc->top) : 0;
+    return n > 0 ? n : 0;
+}
+
+static int view_line(const scene_def *sc)
+{
+    int max = view_max(sc), v = sc->view, third = (sc->bottom - sc->top) / 3;
+    if (!max) return 0;
+    if (v < 0) {                       /* where the scene starts */
+        v = sc->scroll == 1 ? max : 0;
+        for (int i = 0; sc->scroll == 3 && i < sc->nactors; i++) if (sc->actors[i].role == 0) { v = sc->actors[i].y - 2 * third; break; }
+    }
+    return v < 0 ? 0 : v > max ? max : v;
+}
+
+/* map line -> screen line */
+static int view_offset(const scene_def *sc) { return view_max(sc) ? sc->top - view_line(sc) : 0; }
+
+static mu_Rect view_rect(const scene_def *sc, mu_Rect r)
+{
+    if (view_max(sc)) { r.y += sc->top * SY; r.h = (sc->bottom - sc->top) * SY; }
+    return r;
+}
+
 static void draw_playfield(const scene_def *sc, mu_Rect r)
 {
     const asset *pf = find_asset(A_PLAYFIELD, sc->playfield);
+    int offset = view_max(sc) ? view_offset(sc) : sc->pf_y;
     if (sc->pf0) {
         for (int x = 0; x < 160; x++) {
             int px = x >= 80 ? (sc->reflect ? 159 - x : x - 80) : x;
@@ -86,7 +117,8 @@ static void draw_playfield(const scene_def *sc, mu_Rect r)
     }
     if (!pf) return;
     for (int row = 0; row < pf->rows; row++) {
-        int y0 = sc->pf_y + row * pf->row_height;
+        int y0 = offset + row * pf->row_height;
+        if (y0 + pf->row_height <= 0 || y0 * SY >= r.h) continue;
         for (int x = 0; x < 160; x += 4) {
             int on;
             if (pf->pf_w == 40) on = (int)(pf->pf[row] >> (39 - x / 4)) & 1;
@@ -124,12 +156,15 @@ static int actor_h(const scene_actor *act)
 void scene_draw(const scene_def *sc, mu_Rect r)
 {
     draw_atari_color(r, sc->bg);
+    int off = view_offset(sc);
+    mu_push_clip_rect(ui, view_rect(sc, r));
     draw_playfield(sc, r);
     for (int i = 0; i < sc->nactors; i++) {
         const scene_actor *act = &sc->actors[i];
         for (int k = 0; k < (act->count > 0 ? act->count : 1); k++)
-            draw_sprite(act, act->x + k * act->sx, act->y + k * act->sy, r, 0);
+            draw_sprite(act, act->x + k * act->sx, act->y + k * act->sy + off, r, 0);
     }
+    mu_pop_clip_rect(ui);
 }
 
 static void screen(asset *a, int rows)
@@ -141,6 +176,8 @@ static void screen(asset *a, int rows)
     mu_Rect r = mu_layout_next(ui);
     r.x++; r.y++; r.w = 160 * SX; r.h = rows * SY;
     draw_atari_color(r, sc->bg);
+    int off = view_offset(sc), max = view_max(sc);
+    mu_push_clip_rect(ui, view_rect(sc, r));
     draw_playfield(sc, r);
     /* arena */
     mu_draw_box(ui, mu_rect(r.x + sc->left * SX, r.y + sc->top * SY, (sc->right - sc->left) * SX, (sc->bottom - sc->top) * SY),
@@ -148,14 +185,15 @@ static void screen(asset *a, int rows)
     for (int i = 0; i < sc->nactors; i++) {
         const scene_actor *act = &sc->actors[i];
         for (int k = 0; k < (act->count > 0 ? act->count : 1); k++)
-            draw_sprite(act, act->x + k * act->sx, act->y + k * act->sy, r, i == sc->sel && k == 0);
+            draw_sprite(act, act->x + k * act->sx, act->y + k * act->sy + off, r, i == sc->sel && k == 0);
     }
+    mu_pop_clip_rect(ui);
     /* hud preview */
     if (sc->hud) mu_draw_box(ui, mu_rect(r.x + 56 * SX, r.y + 1 * SY, 48 * SX, 5 * SY), mu_color(255, 255, 255, 120));
 
     mu_Vec2 m = ui->mouse_pos;
     int inside = m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h;
-    int sx = (m.x - r.x) / SX, sy = (m.y - r.y) / SY;
+    int sx = (m.x - r.x) / SX, sy = (m.y - r.y) / SY - off;      /* map line */
     if ((ui->mouse_pressed & MU_MOUSE_LEFT) && inside) {
         drag = -1;
         for (int i = sc->nactors - 1; i >= 0 && drag < 0; i--) {
@@ -178,8 +216,21 @@ static void screen(asset *a, int rows)
         if (nx < 0) nx = 0;
         if (nx > 152) nx = 152;
         if (ny < 0) ny = 0;
-        if (ny > rows - 1) ny = rows - 1;
+        if (ny > (max ? max + sc->bottom - sc->top : rows) - 1) ny = (max ? max + sc->bottom - sc->top : rows) - 1;
         if (nx != act->x || ny != act->y) { act->x = nx; act->y = ny; a->dirty = 1; }
+    }
+    if (max) {
+        /* the wheel or the slider walk along the level */
+        int v = view_line(sc);
+        mu_Real fv = (mu_Real)v;
+        mu_layout_row(ui, 2, (int[]){ 120, 160 * SX - 122 }, 0);
+        mu_label(ui, "Look at line");
+        if (mu_slider_ex(ui, &fv, 0, (mu_Real)max, 1, "%.0f", MU_OPT_ALIGNCENTER) & MU_RES_CHANGE) sc->view = (int)fv;
+        if (inside && ui->scroll_delta.y) {
+            v += ui->scroll_delta.y;
+            sc->view = v < 0 ? 0 : v > max ? max : v;
+            ui->scroll_delta.y = 0;
+        }
     }
     if (inside) {
         char pos[48];
@@ -210,10 +261,11 @@ void scene_add_from_library(asset *a, const char *sprite, int group)
     }
     x->count = x->speed = x->hits = x->animate = 1;
     x->sx = 16; x->walls = -1; x->fire_rate = 4;
-    x->x = 76; x->y = 90;
+    int base = view_line(sc);
+    x->x = 76; x->y = 90 + base;
     if (group == 0 && !hero) { x->role = 0; x->behavior = 1; }
-    else if (group == 0 || group == 1) { x->role = 1; x->behavior = 5; x->points = 50; x->y = 50; }
-    else if (group == 2) { x->role = 2; x->points = 10; x->y = 70; }
+    else if (group == 0 || group == 1) { x->role = 1; x->behavior = 5; x->points = 50; x->y = 50 + base; }
+    else if (group == 2) { x->role = 2; x->points = 10; x->y = 70 + base; }
     else x->role = 3;
     sc->sel = sc->nactors++;
     a->dirty = 1;
@@ -284,6 +336,26 @@ static void rules_panel(asset *a)
     }
 }
 
+/* The second player: a copy of the hero beside it, in another color. */
+static void add_hero2(asset *a)
+{
+    scene_def *sc = &a->sc;
+    int h = -1;
+    for (int i = 0; i < sc->nactors; i++) {
+        if (sc->actors[i].role == 5) return;
+        if (sc->actors[i].role == 0 && h < 0) h = i;
+    }
+    if (h < 0 || sc->nactors >= MAX_ACTORS) return;
+    scene_actor *x = &sc->actors[sc->nactors];
+    *x = sc->actors[h];
+    snprintf(x->name, sizeof x->name, "hero2");
+    x->role = 5;
+    x->color = 0x9E;
+    x->x = x->x < 132 ? x->x + 16 : x->x - 16;
+    sc->sel = sc->nactors++;
+    set_status("added hero2 for the second player: drag it where it starts");
+}
+
 static void scene_panel(asset *a)
 {
     scene_def *sc = &a->sc;
@@ -312,6 +384,20 @@ static void scene_panel(asset *a)
     mu_layout_row(ui, 4, (int[]){ 90, 70, 90, 70 }, 0);
     if (field("Win score", &sc->win_score, 0, 65000)) a->dirty = 1;
     if (field("Time (s)", &sc->time, 0, 999)) a->dirty = 1;
+    mu_layout_row(ui, 2, (int[]){ 160, 160 }, 0);
+    if (pick_enum("Players", &sc->players, scene_players)) { a->dirty = 1; if (sc->players) add_hero2(a); }
+    if (pick_enum("Scrolls", &sc->scroll, scene_scrolls)) {
+        a->dirty = 1;
+        sc->view = -1;
+        const asset *pf = find_asset(A_PLAYFIELD, sc->playfield);
+        if (sc->scroll && (!pf || !view_max(sc))) set_status("scrolling needs a playfield taller than the arena: add rows to it");
+    }
+    if (sc->scroll == 1 || sc->scroll == 2) {
+        mu_layout_row(ui, 4, (int[]){ 90, 70, 90, 70 }, 0);
+        if (field("Scroll speed", &sc->scroll_speed, 1, 64)) a->dirty = 1;
+        mu_label(ui, "16 = 1 line");
+        mu_label(ui, "a frame");
+    }
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     n = asset_names(A_SCENE, names, 128);
     if (pick("Next scene", sc->next, sizeof sc->next, names, n, 1)) a->dirty = 1;
@@ -323,6 +409,8 @@ static void scene_panel(asset *a)
         if (sc->start) for (int i = 0; i < 128; i++) { asset *o = scene_other(i); if (!o) break; if (o != a && o->sc.start) { o->sc.start = 0; o->dirty = 1; } }
         a->dirty = 1;
     }
+    if (mu_checkbox(ui, "Keep the best scores", &sc->save_scores)) a->dirty = 1;
+    mu_label(ui, "(AtariVox, SaveKey)");
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     if (mu_header(ui, "Arena and sounds")) {
         mu_layout_row(ui, 4, (int[]){ 90, 70, 90, 70 }, 0);
@@ -396,7 +484,7 @@ static void actor_panel(asset *a)
     if (pick_enum("Is", &x->role, scene_roles)) a->dirty = 1;
     mu_layout_row(ui, 4, (int[]){ 90, 70, 90, 70 }, 0);
     if (field("x", &x->x, 0, 159)) a->dirty = 1;
-    if (field("y", &x->y, 0, 240)) a->dirty = 1;
+    if (field("y", &x->y, 0, 240 + view_max(sc))) a->dirty = 1;
     if (field("Copies", &x->count, 1, 24)) a->dirty = 1;
     if (field("Speed", &x->speed, 1, 8)) a->dirty = 1;
     if (field("Step x", &x->sx, -80, 80)) a->dirty = 1;
@@ -425,7 +513,7 @@ static void actor_panel(asset *a)
         "walks toward the hero", "wanders", "falls; with Respawn it starts again at the top",
         "runs and jumps (up or fire), stands on ledges", "marches in formation, comes down at the edges" };
     static const char *const rhelp[] = { "the player", "touching it costs a life; shots destroy it", "touching it gives points",
-                                         "touching it wins the scene", "only decoration" };
+                                         "touching it wins the scene", "only decoration", "the second player (right joystick)" };
     char hl[200];
     snprintf(hl, sizeof hl, "%s; %s.", help[x->behavior], rhelp[x->role]);
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);

@@ -3,6 +3,10 @@
  * with --avox, the AtariVox test cartridge results.
  *   emu_test rom.bin [--avox] [--pal] [--frames n] [--voice] [--pixel x y color]...
  *            [--paddle n value] [--keys mask] [--ppm file]
+ *            [--input from to keys1 keys2]... [--eep file]
+ *   --input   joysticks held from one frame to another: U D L R F, - for none,
+ *             and S (SELECT) in keys1
+ *   --eep     the EEPROM is read from the file, if it exists, and saved there
  *   --voice   the audio must change while the cartridge shows a red background
  *
  * (c) 2026 JCV Games
@@ -18,7 +22,9 @@ int main(int argc, char **argv)
     static unsigned char rom[32768];
     int frames = 240, avox = 0, bad = 0, want = 262, voice = 0, voiced = 0, npix = 0;
     int pix[8][3], keys = -1, pad[2] = { 128, 128 };
-    const char *ppm = 0;
+    const char *ppm = 0, *eep = 0;
+    struct { int from, to; const char *k[2]; } in[24];
+    int nin = 0;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--avox")) avox = 1;
         if (!strcmp(argv[i], "--pal")) want = 312;
@@ -31,7 +37,15 @@ int main(int argc, char **argv)
             i += 3;
         }
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
+        if (!strcmp(argv[i], "--eep") && i + 1 < argc) eep = argv[++i];
         if (!strcmp(argv[i], "--ppm") && i + 1 < argc) ppm = argv[++i];
+        if (!strcmp(argv[i], "--input") && i + 4 < argc && nin < 24) {
+            in[nin].from = atoi(argv[i + 1]);
+            in[nin].to = atoi(argv[i + 2]);
+            in[nin].k[0] = argv[i + 3];
+            in[nin++].k[1] = argv[i + 4];
+            i += 4;
+        }
         if (!strcmp(argv[i], "--keys") && i + 1 < argc) keys = (int)strtol(argv[++i], NULL, 0);
         if (!strcmp(argv[i], "--paddle") && i + 2 < argc) { pad[atoi(argv[i + 1]) & 1] = atoi(argv[i + 2]); i += 2; }
     }
@@ -40,12 +54,28 @@ int main(int argc, char **argv)
     size_t n = fread(rom, 1, sizeof rom, f);
     fclose(f);
     if (a26emu_load(rom, n)) return 2;
+    if (eep && (f = fopen(eep, "rb"))) {
+        if (fread(a26emu_eeprom(), 1, 32768, f) != 32768) return 2;
+        fclose(f);
+    }
     a26emu_paddle(0, pad[0]);
     a26emu_paddle(1, pad[1]);
     if (keys >= 0) a26emu_keypad(1, (uint16_t)keys);
     unsigned char speech[256];
     int ns = 0;
     for (int i = 0; i < frames; i++) {
+        if (nin) {
+            int sw = 0xFF, fire[2] = { 0, 0 }, con = 0x0B;
+            for (int k = 0; k < nin; k++)
+                for (int p = 0; p < 2 && i >= in[k].from && i < in[k].to; p++)
+                    for (const char *q = in[k].k[p]; *q; q++) {
+                        const char *d = strchr("UDLR", *q);
+                        if (d) sw &= ~((0x10 << (d - "UDLR")) >> (p * 4));
+                        if (*q == 'F') fire[p] = 1;
+                        if (*q == 'S') con &= ~2;
+                    }
+            a26emu_input((uint8_t)sw, fire[0], fire[1], (uint8_t)con);
+        }
         int l = a26emu_frame();
         if (i > 1 && l != want) { printf("frame %d: %d lines\n", i, l); bad++; }
         ns += a26emu_speech(speech + ns, (int)sizeof speech - ns);
@@ -54,6 +84,8 @@ int main(int argc, char **argv)
         for (int k = 1; k < na; k++) changes += au[k] != au[k - 1];
         if (voice && a26emu_framebuffer()[160 * 120 + 100] == 0x44 && changes > 10) voiced++;
     }
+    if (a26emu_faults(0)) { printf("ARM faults: %u\n", a26emu_faults(0)); bad++; }
+    if (eep && (f = fopen(eep, "wb"))) { fwrite(a26emu_eeprom(), 1, 32768, f); fclose(f); }
     if (ppm) a26emu_screenshot(ppm);
     if (voice && voiced < 10) { printf("digital speech: %d frames with sound\n", voiced); bad++; }
     for (int k = 0; k < npix; k++) {

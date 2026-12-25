@@ -11,7 +11,7 @@
 
 typedef struct {
     const char *name, *label, *desc;
-    const char *hero, *enemy, *item;    /* suggested sprites; item NULL: not used */
+    const char *hero, *enemy, *item;    /* suggested sprites; enemy, item NULL: not used */
     const char *song;
 } maker_game;
 
@@ -21,7 +21,9 @@ typedef struct {
     char hero[24], enemy[24], item[24], song[24];     /* library names; song "" = none */
     int levels;                /* 1..5 */
     int difficulty;            /* 0 easy, 1 normal, 2 hard */
-    int colors;                /* index of maker_colors_get() */
+    int colors;                /* index of maker_colors[] */
+    int two;                   /* one or two players together */
+    int save;                  /* best scores in an AtariVox or SaveKey */
     unsigned seed;             /* mazes, ledges and positions */
 } maker_options;
 
