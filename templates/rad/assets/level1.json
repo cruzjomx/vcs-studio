@@ -1,0 +1,69 @@
+{
+ "type": "scene",
+ "name": "level1",
+ "title": "GEMS",
+ "background": "0x00",
+ "pf_color": "0x84",
+ "playfield": "maze",
+ "pf_y": 16,
+ "top": 20,
+ "bottom": 176,
+ "left": 20,
+ "right": 140,
+ "lives": 3,
+ "win": "collect_all",
+ "next": "level2",
+ "music": "tune",
+ "sfx": {
+  "pickup": "pickup",
+  "die": "die",
+  "win": "win"
+ },
+ "actors": [
+  {
+   "name": "hero",
+   "sprite": "hero",
+   "behavior": "player",
+   "role": "hero",
+   "x": 22,
+   "y": 22,
+   "speed": 1
+  },
+  {
+   "name": "gems",
+   "sprite": "gem",
+   "role": "item",
+   "x": 38,
+   "y": 55,
+   "count": 3,
+   "sx": 32,
+   "sy": 32,
+   "points": 10,
+   "animate": true
+  },
+  {
+   "name": "gems2",
+   "sprite": "gem",
+   "role": "item",
+   "x": 118,
+   "y": 55,
+   "count": 3,
+   "sx": -32,
+   "sy": 32,
+   "points": 10,
+   "animate": true
+  },
+  {
+   "name": "guards",
+   "sprite": "guard",
+   "behavior": "random",
+   "role": "enemy",
+   "x": 70,
+   "y": 150,
+   "count": 2,
+   "sx": 24,
+   "speed": 1,
+   "animate": true
+  }
+ ]
+}

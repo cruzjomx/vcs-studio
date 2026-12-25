@@ -1,0 +1,13 @@
+{
+ "type": "sprite",
+ "name": "bat",
+ "nusiz": 7,
+ "color": "0x3A",
+ "frames": [
+  [
+   "XXXXXXXX",
+   "XXXXXXXX",
+   "XXXXXXXX"
+  ]
+ ]
+}

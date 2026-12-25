@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "assets.h"
+#include "driver.h"
 #include "speech.h"
 
 /* ---- configuration ----------------------------------------------------- */
@@ -39,6 +40,18 @@ static void kernel_options(const a26_project *p, int *m, int *c, int *a, int *pa
 
 int config_write(const char *path, const a26_project *p)
 {
+    char drv[1100], derr[512];
+    driver_info di = { 0 };
+    if (driver_resolve(p->driver, p->driver_file, drv, sizeof drv, derr, sizeof derr)) {
+        fprintf(stderr, "a26: %s\n", derr);
+        return -1;
+    }
+    {
+        size_t dlen;
+        unsigned char *img = (unsigned char *)file_read(drv, &dlen);
+        if (!img || driver_identify(img, dlen, &di, derr, sizeof derr)) { free(img); fprintf(stderr, "a26: %s: %s\n", drv, derr); return -1; }
+        free(img);
+    }
     int pal = !strcmp(p->standard, "PAL");
     int total = pal ? 312 : 262, lines = p->lines, m, col, asym, pad, key;
     kernel_options(p, &m, &col, &asym, &pad, &key);
@@ -67,12 +80,13 @@ int config_write(const char *path, const a26_project *p)
         "#define A26_GRID_ROWS %d\n"
         "#define A26_AVOX %d\n#define A26_USER_DISPLAY %d\n"
         "#define A26_MAX_SPRITES %d\n#define A26_SAVE_BASE 0x%04X\n"
-        "#define CDFJ_DRIVER \"%s/driver/cdfj_driver.bin\"\n"
+        "#define A26_DRIVER_OPEN %d\n#define A26_EXTRA_RAM 0x%08Xu\n#define A26_EXTRA_SIZE %u\n"
+        "#define CDFJ_DRIVER \"%s\"\n"
         "#define CDFJ_ARM_BIN \"build/arm.bin\"\n#endif\n",
         A26_COPYRIGHT, p->name, pal, lines, lines - 1, vb, os, ktim1, ktim2,
         m, col, asym, pad, pad != 0, key, pad ? 0x82 : 2, lines / 2 + 1,
         p->avox ? 1 : 0, p->user_display, p->max_sprites < 1 ? 1 : p->max_sprites > 48 ? 48 : p->max_sprites,
-        p->save_base, sdk_root());
+        p->save_base, di.open, di.extra_ram, di.extra_size, drv);
     fclose(f);
     /* the same options for the kernel assembly (build/a26_config.asm) */
     char apath[1100];
@@ -487,10 +501,173 @@ static int emit_phrase(FILE *c, const jval *a, const char *id, const char *dir, 
 
 static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
+/* ---- scenes (RAD) ------------------------------------------------------------ */
+/* the values match the enums of sdk/arm/a26.h */
+enum { SB_STATIC, SB_PLAYER, SB_PLAYER_H, SB_PLAYER_V, SB_PADDLE, SB_PATROL_H, SB_PATROL_V, SB_BOUNCE, SB_CHASE, SB_RANDOM, SB_FALL };
+enum { SR_HERO, SR_ENEMY, SR_ITEM, SR_GOAL, SR_DECOR };
+#define SCENE_SOUNDS 6
+static const char *const behavior_names[] = { "static", "player", "player_h", "player_v", "paddle", "patrol_h", "patrol_v",
+                                              "bounce", "chase", "random", "fall", NULL };
+static const char *const role_names[] = { "hero", "enemy", "item", "goal", "decor", NULL };
+static const char *const win_names[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", NULL };
+static const char *const shot_names[] = { "none", "up", "down", "facing", "aimed", NULL };
+static const char *const snd_names[] = { "shoot", "pickup", "hit", "die", "win", "start", NULL };
+
+static int name_index(const char *const *names, const char *v)
+{
+    for (int i = 0; names[i]; i++) if (!strcmp(names[i], v)) return i;
+    return -1;
+}
+
+static void list_names(char *out, size_t n, const char *const *names)
+{
+    out[0] = 0;
+    for (int i = 0; names[i]; i++) snprintf(out + strlen(out), n - strlen(out), "%s%s", i ? ", " : "", names[i]);
+}
+
+/* index of an asset in the table of its kind (tables follow file order) */
+static int ent_index(const entry *ents, int ne, const char *kind, const char *name, char *avail, size_t alen)
+{
+    char id[64];
+    int idx = 0;
+    lower_id(id, name, sizeof id);
+    if (avail) avail[0] = 0;
+    for (int i = 0; i < ne; i++) {
+        if (strcmp(ents[i].kind, kind)) continue;
+        if (!strcmp(ents[i].name, id)) return idx;
+        if (avail) snprintf(avail + strlen(avail), alen - strlen(avail), "%s%s", idx ? ", " : "", ents[i].name);
+        idx++;
+    }
+    return -1;
+}
+
+static int scene_enum(const jval *a, const char *key, const char *const *names, const char *def,
+                      const char *where, char *err, size_t errlen)
+{
+    const char *v = json_str(a, key, def);
+    int k = name_index(names, v);
+    if (k < 0) {
+        char l[256];
+        list_names(l, sizeof l, names);
+        snprintf(err, errlen, "%s: %s \"%s\" is not one of: %s", where, key, v, l);
+    }
+    return k;
+}
+
+static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const char *ID, const char *dir,
+                      const entry *ents, int ne, char scenes[][64], int nscenes, const a26_project *p,
+                      char *err, size_t errlen)
+{
+    const jval *actors = json_get(a, "actors");
+    char where[160], avail[512];
+    int rows = p->lines - 1;
+    if (!actors || actors->type != J_ARR || !actors->n) { snprintf(err, errlen, "scene %s: no \"actors\"", id); return -1; }
+    if (actors->n > 24) { snprintf(err, errlen, "scene %s: %d actors, at most 24 kinds", id, actors->n); return -1; }
+    int scene_walls = json_int(a, "walls", 1);
+
+    fprintf(c, "static const a26_actor_def scene_%s_actors[] = {\n", id);
+    for (int i = 0; i < actors->n; i++) {
+        const jval *ac = &actors->kids[i];
+        const char *aname = json_str(ac, "name", "");
+        char aid[64], AID[64];
+        snprintf(where, sizeof where, "scene %s, actor %d (%s)", id, i + 1, aname[0] ? aname : "no name");
+        const char *spr = json_str(ac, "sprite", NULL);
+        if (!spr) { snprintf(err, errlen, "%s: no \"sprite\"", where); return -1; }
+        int si = ent_index(ents, ne, "sprite", spr, avail, sizeof avail);
+        if (si < 0) { snprintf(err, errlen, "%s: no sprite named \"%s\" (sprites: %s)", where, spr, avail[0] ? avail : "none"); return -1; }
+        int b = scene_enum(ac, "behavior", behavior_names, "static", where, err, errlen);
+        if (b < 0) return -1;
+        int r = scene_enum(ac, "role", role_names,
+                           b == SB_PLAYER || b == SB_PLAYER_H || b == SB_PLAYER_V || b == SB_PADDLE ? "hero" : "enemy", where, err, errlen);
+        if (r < 0) return -1;
+        int sh = scene_enum(ac, "shoot", shot_names, "none", where, err, errlen);
+        if (sh < 0) return -1;
+        int count = json_int(ac, "count", 1);
+        if (count < 1 || count > 24) { snprintf(err, errlen, "%s: count %d, 1..24", where, count); return -1; }
+        int speed = json_int(ac, "speed", 1);
+        if (speed < 1 || speed > 8) { snprintf(err, errlen, "%s: speed %d, 1..8", where, speed); return -1; }
+        int flags = (json_int(ac, "respawn", 0) ? 1 : 0) | (json_int(ac, "animate", 0) ? 2 : 0) |
+                    (json_int(ac, "walls", scene_walls && b != SB_FALL && b != SB_PADDLE) ? 4 : 0);
+        fprintf(c, "    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, 0x%02X, %d, %d },\n",
+                si, b, r, count, json_int(ac, "x", 76), json_int(ac, "y", rows / 2),
+                json_int(ac, "sx", json_int(ac, "spacing_x", 16)), json_int(ac, "sy", json_int(ac, "spacing_y", 0)),
+                speed, sh, json_int(ac, "fire_rate", 4), json_int(ac, "color", 0) & 0xFE,
+                json_int(ac, "points", r == SR_ITEM ? 10 : r == SR_ENEMY ? 50 : 0), flags);
+        if (aname[0]) {
+            lower_id(aid, aname, sizeof aid);
+            upper_id(AID, aid, sizeof AID);
+            fprintf(h, "#define ACTOR_%s_%s %d\n", ID, AID, i);
+        }
+    }
+    fprintf(c, "};\n");
+
+    const char *pfn = json_str(a, "playfield", NULL);
+    char pf16[80] = "0", pf40[80] = "0";
+    int pf_rows = 0, pf_rh = 8;
+    if (pfn && *pfn) {
+        char pid[64], path[1100];
+        lower_id(pid, pfn, sizeof pid);
+        snprintf(path, sizeof path, "%s/assets/%s.json", dir, pid);
+        jval *pf = json_load(path, err, errlen);
+        if (!pf) { snprintf(err, errlen, "scene %s: no playfield asset \"%s\" (assets/%s.json)", id, pfn, pid); return -1; }
+        const jval *pr = json_get(pf, "rows");
+        pf_rows = pr && pr->type == J_ARR ? pr->n : 0;
+        pf_rh = json_int(pf, "row_height", 8);
+        int wide = json_int(pf, "width", 16) == 40;
+        json_free(pf);
+        if (wide != p->asym) {
+            snprintf(err, errlen, "scene %s: playfield \"%s\" has %d columns but the project uses the %s playfield",
+                     id, pfn, wide ? 40 : 16, p->asym ? "asymmetric (40 columns)" : "symmetric (16 columns)");
+            return -1;
+        }
+        snprintf(wide ? pf40 : pf16, 80, "pf_%s", pid);
+    }
+    int next = -1, music = -1;
+    const char *nx = json_str(a, "next", "");
+    if (*nx) {
+        char nid[64];
+        lower_id(nid, nx, sizeof nid);
+        for (int i = 0; i < nscenes; i++) if (!strcmp(scenes[i], nid)) next = i;
+        if (next < 0) { snprintf(err, errlen, "scene %s: next scene \"%s\" does not exist", id, nx); return -1; }
+    }
+    const char *mu = json_str(a, "music", "");
+    if (*mu && (music = ent_index(ents, ne, "song", mu, avail, sizeof avail)) < 0) {
+        snprintf(err, errlen, "scene %s: no song named \"%s\" (songs: %s)", id, mu, avail[0] ? avail : "none");
+        return -1;
+    }
+    int sfx[SCENE_SOUNDS];
+    const jval *sj = json_get(a, "sfx");
+    for (int k = 0; k < SCENE_SOUNDS; k++) {
+        const char *sn = sj ? json_str(sj, snd_names[k], "") : "";
+        sfx[k] = -1;
+        if (*sn && (sfx[k] = ent_index(ents, ne, "sfx", sn, avail, sizeof avail)) < 0) {
+            snprintf(err, errlen, "scene %s: sfx.%s: no sound effect named \"%s\" (sfx: %s)", id, snd_names[k], sn, avail[0] ? avail : "none");
+            return -1;
+        }
+    }
+    snprintf(where, sizeof where, "scene %s", id);
+    int win = scene_enum(a, "win", win_names, "none", where, err, errlen);
+    if (win < 0) return -1;
+    const char *mode = json_str(a, "pf_mode", "reflect");
+    char title[7] = { 0 };
+    const char *tt = json_str(a, "title", id);
+    for (int k = 0; k < 6 && tt[k]; k++) title[k] = (char)toupper((unsigned char)tt[k]);
+    fprintf(c, "static const a26_scene scene_%s = {\n    scene_%s_actors, %d, 0x%02X, 0x%02X, %d, 0x%02X, %s, %s, %d, %d, %d,\n"
+               "    %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n    { %d, %d, %d, %d, %d, %d }, \"%s\"\n};\n\n",
+            id, id, actors->n, json_int(a, "background", 0) & 0xFE, json_int(a, "pf_color", 0x0E) & 0xFE,
+            strcmp(mode, "repeat") ? 1 : 0, json_int(a, "pf0", 0) & 0xF0, pf16, pf40, pf_rows, pf_rh, json_int(a, "pf_y", 0),
+            json_int(a, "top", 12), json_int(a, "bottom", rows - 12), json_int(a, "left", 8), json_int(a, "right", 152),
+            json_int(a, "lives", 3), win, json_int(a, "hud", 1), next, music, json_int(a, "time", 0), json_int(a, "win_score", 100),
+            sfx[0], sfx[1], sfx[2], sfx[3], sfx[4], sfx[5], title);
+    return 0;
+}
+
 int assets_build(const char *dir, const a26_project *p, char *err, size_t errlen)
 {
     char path[1024], *names[512];
     entry ents[512];
+    char scenes[32][64];
+    int scene_files[32], nsc = 0;
     int nn = 0, ne = 0, rc = 0;
     uint8_t notes[128][2];
     DIR *d;
@@ -541,8 +718,13 @@ int assets_build(const char *dir, const a26_project *p, char *err, size_t errlen
         else if (!strcmp(type, "logo")) rc = emit_logo(c, a, id, err, errlen);
         else if (!strcmp(type, "song")) { rc = emit_song(c, a, id, err, errlen);
         } else if (!strcmp(type, "phrase")) rc = emit_phrase(c, a, id, dir, err, errlen);
+        else if (!strcmp(type, "scene")) {
+            /* compiled after every other asset: scenes refer to them by name */
+            if (nsc < 32) { snprintf(scenes[nsc], 64, "%s", id); scene_files[nsc++] = i; }
+            else { snprintf(err, errlen, "more than 32 scenes"); rc = -1; }
+        }
         else { snprintf(err, errlen, "assets/%s: unknown type \"%s\"", names[i], type); rc = -1; }
-        if (!rc && strcmp(type, "playfield")) {
+        if (!rc && strcmp(type, "playfield") && strcmp(type, "scene")) {
             snprintf(ents[ne].kind, sizeof ents[ne].kind, "%s", type);
             snprintf(ents[ne].name, sizeof ents[ne].name, "%s", id);
             ents[ne].has_wav = json_str(a, "wav", NULL) != NULL;
@@ -551,6 +733,37 @@ int assets_build(const char *dir, const a26_project *p, char *err, size_t errlen
         json_free(a);
     }
 
+    for (int k = 0; k < nsc && !rc; k++) {
+        char ID[64];
+        jval *a;
+        snprintf(path, sizeof path, "%s/assets/%s", dir, names[scene_files[k]]);
+        if (!(a = json_load(path, err, errlen))) { rc = -1; break; }
+        upper_id(ID, scenes[k], sizeof ID);
+        rc = emit_scene(c, h, a, scenes[k], ID, dir, ents, ne, scenes, nsc, p, err, errlen);
+        json_free(a);
+    }
+    if (!rc) {
+        fprintf(c, "const a26_scene *const a26_scenes[] = {");
+        fprintf(h, "enum {");
+        for (int k = 0; k < nsc; k++) {
+            char ID[64];
+            upper_id(ID, scenes[k], sizeof ID);
+            fprintf(c, "%s&scene_%s", k ? ", " : " ", scenes[k]);
+            fprintf(h, "%sSCENE_%s", k ? ", " : " ", ID);
+        }
+        fprintf(c, "%s};\n", nsc ? " " : " 0 ");
+        fprintf(h, "%sSCENE_COUNT };\n", nsc ? ", " : " ");
+        /* a26 build --scene s: the first scene_start() goes to s */
+        const char *ts = getenv("A26_TEST_SCENE");
+        if (ts && *ts) {
+            char tid[64];
+            int k = -1;
+            lower_id(tid, ts, sizeof tid);
+            for (int i = 0; i < nsc; i++) if (!strcmp(scenes[i], tid)) k = i;
+            if (k < 0) { snprintf(err, errlen, "--scene: no scene named \"%s\"", ts); rc = -1; }
+            else fprintf(c, "const int a26_test_scene = %d;\n", k);
+        }
+    }
     if (!rc) {
         static const struct { const char *kind, *prefix, *table, *ctype, *var; } t[] = {
             { "sprite", "SPR", "a26_sprites", "a26_gfx", "spr_" },

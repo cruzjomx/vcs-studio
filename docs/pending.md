@@ -1,5 +1,8 @@
 # Pending work
 
+- Open CDFJ has been run on a Harmony with D.J. Pac only; builds of the SDK with it have been checked in the built-in emulator and Stella (which run neither driver) and need a console test.
+- Scenes: one hero per scene; enemies do not shoot each other; chase follows one axis at a time (no path finding); no scrolling scenes.
+
 - AppImage: `make appimage` (packaging/make-appimage.sh) needs `linuxdeploy` and `appimagetool`. The script is written; the AppImage has not been built here. The `.deb` is built and tested.
 - Hardware run on a Harmony Encore with an AtariVox, paddles and a keyboard controller: the timings are matched against Stella and the built-in emulator, and the ARM budget against Space Hive's measurements, but this SDK has not been on a real console yet. The digital voice has been checked as data (samples, rates, AMPLITUDE) and not by ear on a console.
 - Left-edge marks on band header lines: header lines have no HMOVE, so their left 8 pixels are not blanked. Blanking them needs an HMOVE at cycle 0-3 of each header line, and the HM registers may only be written 24 or more cycles after it; the P0/P1 lines would then have to start their coarse loop later, which loses the rightmost 30-45 pixels of positioning range. Games that care keep the background black or PF0 clear there.

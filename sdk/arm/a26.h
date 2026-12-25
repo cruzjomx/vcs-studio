@@ -115,6 +115,12 @@ void pf_rows40(int row, int n, const uint8_t bits[5]);
 void pf_load40(const uint8_t *map, int rows, int row_height, int y);
 /** Per-line colors (`line_colors = true`). Without the option they set the
  *  whole-screen colors. Header lines between bands keep the last color. */
+/** 1 when screen pixel (x 0..159, row y) is a playfield pixel, in the
+ *  current mode (PF0, reflected or repeated right half, or 40 columns). */
+int pf_hit(int x, int y);
+/** 1 when any playfield pixel lies inside the box (checked every 4 pixels
+ *  across and at the top, middle and bottom rows). */
+int pf_hit_box(int x, int y, int w, int h);
 void line_bg(int row, uint8_t color);
 void line_pf_color(int row, uint8_t color);
 void line_colors_fill(int row, int n, uint8_t bg, uint8_t pf);
@@ -313,6 +319,115 @@ void mem_copy32(void *dst, const void *src, int n);
 void ds_point(int ds, int dd);
 /** Display data RAM left for the game (A26_USER_DISPLAY bytes). */
 uint8_t *a26_user_ram(void);
+
+/** CDFJ driver in the ROM: 0 for the original driver, the Open CDFJ
+ *  version otherwise (0x0102 for 1.0.2). */
+int a26_driver_version(void);
+/** Free ARM RAM left by Open CDFJ (524 bytes in 1.0.2), or NULL with the
+ *  original driver or when the project does not select driver = "open".
+ *  A game that relies on it runs only on hardware with Open CDFJ and in the
+ *  built-in emulator, not in Stella. */
+void *a26_extra_ram(int *size);
+/** @} */
+
+/** @name Scenes (RAD)
+ *  A scene asset describes a screen of a game: playfield, colors, actors
+ *  with a behavior and a role, rules to win and lose, sounds and music. The
+ *  engine runs it: title screen, play, losing a life, next scene, game over.
+ *  A whole game can be `on_init() { scene_start(0); }` and
+ *  `on_vblank() { scene_run(); }`; on_scene_event() changes what happens.
+ *  @{ */
+/** Behaviors: how an actor moves. */
+enum {
+    B_STATIC, B_PLAYER, B_PLAYER_H, B_PLAYER_V, B_PADDLE, B_PATROL_H, B_PATROL_V,
+    B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_BEHAVIORS
+};
+/** Roles: what touching an actor does. */
+enum { R_HERO, R_ENEMY, R_ITEM, R_GOAL, R_DECOR, R_ROLES };
+/** Win rules. */
+enum { WIN_NONE, WIN_COLLECT_ALL, WIN_DESTROY_ALL, WIN_SCORE, WIN_TIME, WIN_GOAL };
+/** Shots. */
+enum { SHOT_NONE, SHOT_UP, SHOT_DOWN, SHOT_FACING, SHOT_AIMED };
+/** Scene sounds (indexes of a26_scene.sfx). */
+enum { SND_SHOOT, SND_PICKUP, SND_HIT, SND_DIE, SND_WIN, SND_START, SND_COUNT };
+/** Events passed to on_scene_event(). */
+enum { EV_START, EV_PICKUP, EV_HIT, EV_DIE, EV_WIN, EV_GAME_OVER, EV_GOAL, EV_SHOOT, EV_TOUCH, EV_TICK };
+
+typedef struct {
+    uint8_t sprite;            /**< sprite id */
+    uint8_t behavior, role;    /**< B_*, R_* */
+    uint8_t count;             /**< copies placed from (x, y) by (sx, sy) */
+    int16_t x, y;
+    int8_t sx, sy;
+    uint8_t speed;             /**< pixels per frame, 1..4 (chase: every other frame) */
+    uint8_t shoot;             /**< SHOT_* */
+    uint8_t fire_rate;         /**< enemies: chance per frame out of 256 */
+    uint8_t color;             /**< 0 = sprite colors */
+    uint16_t points;
+    uint8_t flags;             /**< ACTOR_RESPAWN, ACTOR_ANIMATE, ACTOR_SOLID */
+} a26_actor_def;
+enum { ACTOR_RESPAWN = 1, ACTOR_ANIMATE = 2, ACTOR_WALLS = 4 };
+
+typedef struct {
+    const a26_actor_def *actors;
+    uint8_t nactors;
+    uint8_t bg, pf_color, pf_mode;     /**< colors, PF_REFLECT or PF_REPEAT */
+    uint8_t pf0;                       /**< PF0 bits (screen edges) */
+    const uint16_t *pf;                /**< 16-column map or NULL */
+    const uint8_t *pf40;               /**< 40-column map or NULL */
+    uint8_t pf_rows, pf_row_height;
+    int16_t pf_y;
+    uint8_t top, bottom, left, right;  /**< arena: actors stay inside */
+    uint8_t lives, win, hud;           /**< hud: 0 none, 1 score and lives */
+    int8_t next;                       /**< next scene, -1 = back to the first */
+    int8_t music;                      /**< song, -1 none */
+    uint16_t time;                     /**< seconds, 0 = no limit */
+    uint16_t win_score;
+    int8_t sfx[SND_COUNT];             /**< -1 = silent */
+    const char *title;                 /**< up to 6 characters, title screen */
+} a26_scene;
+extern const a26_scene *const a26_scenes[];
+
+/** A live actor (up to A26_MAX_ACTORS). */
+typedef struct {
+    int16_t x, y;
+    int8_t dx, dy;
+    uint8_t def;               /**< index in the scene's actors */
+    uint8_t alive;
+    uint8_t frame, timer;
+    uint8_t w, h;
+    uint8_t sprite, behavior, role;
+} a26_actor;
+#define A26_MAX_ACTORS 24
+
+/** Loads scene id and shows its title screen (fire starts). */
+void scene_start(int id);
+/** Loads scene id and plays it at once, keeping score and lives. */
+void scene_play(int id);
+/** Runs the current scene one frame: call it from on_vblank(). */
+void scene_run(void);
+int scene_now(void);
+/** Score and lives of the game in progress. */
+uint32_t scene_score(void);
+void scene_add_score(int points);
+int scene_lives(void);
+void scene_set_lives(int n);
+/** Seconds left (scenes with a time limit). */
+int scene_time(void);
+/** Ends the scene as won (next scene) or lost (one life). */
+void scene_win(void);
+void scene_lose(void);
+/** Live actors, for game code. */
+int actor_count(void);
+a26_actor *actor_get(int i);
+/** First live actor placed from definition def (ACTOR_<SCENE>_<NAME>), or NULL. */
+a26_actor *actor_of(int def);
+/** Adds an actor of definition def at (x, y); returns it or NULL. */
+a26_actor *actor_spawn(int def, int x, int y);
+void actor_kill(a26_actor *a);
+/** Called on every scene event; return nonzero to skip what the engine
+ *  would do (score, sound, losing a life...). a and b may be NULL. */
+int on_scene_event(int event, a26_actor *a, a26_actor *b);
 /** @} */
 
 #endif

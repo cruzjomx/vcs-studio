@@ -15,6 +15,7 @@
 #include "assets.h"
 #include "speech.h"
 #include "import.h"
+#include "pftemplates.h"
 
 /* ---- small widgets -------------------------------------------------------- */
 static int num(int *v, int lo, int hi, int step)
@@ -143,6 +144,12 @@ int color_picker(const char *title, uint8_t *color)
     if (changed && picker_owner) picker_owner->dirty = 1;
     (void)color;
     return changed;
+}
+
+void pick_color(asset *owner, uint8_t *target)
+{
+    picker_target = target;
+    picker_owner = owner;
 }
 
 /* ---- sprite ------------------------------------------------------------------ */
@@ -277,7 +284,28 @@ void edit_playfield(asset *a)
     static char png[256];
     import_row(a, "PNG", png, sizeof png, import_pf_png);
 
-    int ch = a->rows > 24 ? 10 : 18, cw = wide ? 13 : 22;
+    /* ready-made playfields */
+    static int tpl = 1, seed = 1;
+    mu_layout_row(ui, 6, (int[]){ 70, 150, 40, 70, 90, -1 }, 0);
+    mu_label(ui, "Template");
+    {
+        char lbl[64];
+        snprintf(lbl, sizeof lbl, "< %s >", pft_get(tpl)->name);
+        if (mu_button(ui, lbl)) tpl = (tpl + 1) % pft_count();
+    }
+    mu_label(ui, "Seed");
+    num(&seed, 0, 9999, 1);
+    if (mu_button(ui, "Apply")) {
+        int rh, n = pft_make(tpl, wide, (unsigned)seed, a->pf, &rh);
+        for (int y = n; y < MAX_PF_ROWS; y++) a->pf[y] = 0;
+        a->rows = n;
+        a->row_height = rh;
+        a->dirty = 1;
+        set_status("%s template: %d rows of %d lines", pft_get(tpl)->name, n, rh);
+    }
+    mu_label(ui, pft_get(tpl)->desc);
+
+    int ch = a->rows > 24 ? (a->rows > 40 ? 7 : 10) : 18, cw = wide ? 13 : 22;
     mu_layout_row(ui, 2, (int[]){ a->pf_w * cw + 6, -1 }, a->rows * ch + 4);
     mu_layout_begin_column(ui);
     grid(a, a->pf_w, a->rows, cw, ch, pf_get, pf_set, NULL);

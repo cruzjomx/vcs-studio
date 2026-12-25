@@ -45,6 +45,8 @@ typedef struct {
     int asym;                  /* asymmetric playfield */
     char controllers[16];      /* joystick, paddles, keypad */
     int paddles;               /* 1 or 2 when controllers = paddles */
+    char driver[16];           /* original or open (CDFJ driver) */
+    char driver_file[512];     /* explicit driver image, overrides driver */
 } a26_project;
 
 int project_load(const char *path, a26_project *p, char *err, size_t errlen);
@@ -64,7 +66,7 @@ void path_prepend_self(void);     /* bundled tools first in PATH */
 const char *cc2600_headers(void); /* $CC2600_HEADERS or the install prefix */
 int write_png(const char *path, const unsigned char *rgb, int w, int h);
 
-#define A26_VERSION "1.3.0"
+#define A26_VERSION "2.0.0"
 #define A26_COPYRIGHT "(c) 2026 JCV Games"
 
 #endif

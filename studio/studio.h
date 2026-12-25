@@ -18,7 +18,7 @@
 #define MAX_EVENTS  256
 #define MAX_CODES   256
 
-enum { A_SPRITE, A_PLAYFIELD, A_SFX, A_SONG, A_PHRASE, A_LOGO, A_SOURCE, A_KINDS };
+enum { A_SPRITE, A_PLAYFIELD, A_SFX, A_SONG, A_PHRASE, A_LOGO, A_SCENE, A_SOURCE, A_KINDS };
 
 typedef struct { uint8_t note, frames; } event;
 
@@ -29,6 +29,24 @@ typedef struct {
     int nmel, nbass;
     event mel[MAX_EVENTS], bass[MAX_EVENTS];
 } pattern;
+
+/* scene actor, as in a scene asset (docs/rad.md) */
+#define MAX_ACTORS 24
+typedef struct {
+    char name[32], sprite[64];
+    int behavior, role, count, x, y, sx, sy, speed, shoot, fire_rate, points, respawn, animate, walls;
+    uint8_t color;
+} scene_actor;
+
+typedef struct {
+    char title[8], playfield[64], next[64], music[64], sfx[6][64];
+    uint8_t bg, pf_color;
+    int reflect, pf0, pf_y, top, bottom, left, right, lives, win, win_score, time, hud, walls;
+    int nactors, sel;
+    scene_actor actors[MAX_ACTORS];
+} scene_def;
+
+extern const char *const scene_behaviors[], *const scene_roles[], *const scene_wins[], *const scene_shots[], *const scene_sounds[];
 
 typedef struct {
     int kind;
@@ -56,6 +74,8 @@ typedef struct {
     int rate;
     int ncodes;
     uint8_t codes[MAX_CODES];
+    /* scene */
+    scene_def sc;
 } asset;
 
 /* main.c */
@@ -67,6 +87,10 @@ extern char status_line[256];
 void set_status(const char *fmt, ...);
 const uint32_t *ntsc_palette_rgb(void);
 void draw_atari_color(mu_Rect r, uint8_t color);
+/* assets of the open project */
+asset *find_asset(int kind, const char *name);
+int asset_names(int kind, const char **names, int max);
+void studio_run_scene(const char *scene);
 
 /* assets_io.c */
 int asset_load(asset *a, const char *path);
@@ -80,7 +104,9 @@ void edit_sfx(asset *a);
 void edit_song(asset *a);
 void edit_phrase(asset *a);
 void edit_logo(asset *a);
+void edit_scene(asset *a);
 int color_picker(const char *title, uint8_t *color);
+void pick_color(asset *owner, uint8_t *target);
 
 /* player.c */
 int player_open(const char *rom_path);

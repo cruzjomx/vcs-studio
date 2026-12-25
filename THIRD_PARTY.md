@@ -4,6 +4,7 @@
 |---|---|---|---|
 | cc2600 (CDFJ fork) | used as the 6507 compiler; headers installed to `share/vcs-studio/cc2600` | Bruno Steux, cruzjomx | GPL-3.0 |
 | CDFJ driver (`sdk/driver/cdfj_driver.bin`) | linked into every ROM | Darrell Spice Jr, Chris Walton, Fred Quimby | distributed with the Collect tutorial and cc2600's CDFJ example for use in homebrew games |
+| Open CDFJ (optional, **not included**) | linked into ROMs of projects with `driver = "open"`, from the user's own copy (`a26 driver install`) | derived from the CDFJ driver by Chris Walton, Fred Quimby and Darrell Spice Jr | not redistributable; see docs/drivers.md |
 | Harmony C booter and CDFJ helpers (`sdk/arm/boot`, `sdk/arm/defines_cdfj.h`) | ARM runtime | Chris Walton, Fred Quimby, Darrell Spice Jr | as above |
 | microui (`studio/microui.*`) | VCS Studio UI | rxi | MIT, see `third_party/licenses/microui.txt` |
 | stb_image (`a26/stb_image.h`) | PNG import | Sean Barrett | public domain or MIT (header) |

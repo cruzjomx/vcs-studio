@@ -141,6 +141,14 @@ void line_pf_color(int row, uint8_t c) { (void)row; colupf = c; }
 void line_colors_fill(int row, int n, uint8_t bg, uint8_t pf) { (void)row; (void)n; colubk = bg; colupf = pf; }
 #endif
 
+/* bit-reversed bytes: PF2 shows its bit 0 first */
+#define RV(b) ((((b) & 1) << 7) | (((b) & 2) << 5) | (((b) & 4) << 3) | (((b) & 8) << 1) | \
+               (((b) & 16) >> 1) | (((b) & 32) >> 3) | (((b) & 64) >> 5) | (((b) & 128) >> 7))
+#define RV4(b) RV(b), RV(b + 1), RV(b + 2), RV(b + 3)
+#define RV16(b) RV4(b), RV4(b + 4), RV4(b + 8), RV4(b + 12)
+#define RV64(b) RV16(b), RV16(b + 16), RV16(b + 32), RV16(b + 48)
+static const uint8_t rev8[256] = { RV64(0), RV64(64), RV64(128), RV64(192) };
+
 #if A26_ASYM
 /* ---- asymmetric playfield: 40 columns ---------------------------------- */
 void pf_clear(void) { mem_set32(grid, 0, A26_GRID_ROWS * 6); }
@@ -162,12 +170,19 @@ static uint8_t *pf_cell(int col, int row, uint8_t *mask)
 
 void pf_rows40(int row, int n, const uint8_t bits[5])
 {
-    for (int col = 0; col < 40; col++) {
-        int on = bits[col >> 3] & (0x80 >> (col & 7));
-        for (int r = row; r < row + n; r += 2) {
-            uint8_t m, *p = pf_cell(col, r, &m);
-            if (p) *p = on ? (uint8_t)(*p | m) : (uint8_t)(*p & ~m);
-        }
+    /* the six register bytes of the row (PF0 shows bits 4-7, PF1 bits 7-0,
+     * PF2 bits 0-7), then copied to each pair of lines */
+    uint8_t g[6];
+    g[0] = (uint8_t)(rev8[bits[0]] << 4);
+    g[1] = (uint8_t)(bits[0] << 4 | bits[1] >> 4);
+    g[2] = rev8[(uint8_t)(bits[1] << 4 | bits[2] >> 4)];
+    g[3] = (uint8_t)(rev8[(uint8_t)(bits[2] << 4)] << 4);
+    g[4] = bits[3];
+    g[5] = rev8[bits[4]];
+    if (row < 0) { n += row; row = 0; }
+    for (int r = row >> 1; n > 0 && r < A26_GRID_ROWS; r++, n -= 2) {
+        uint8_t *d = grid + r * 6;
+        for (int k = 0; k < 6; k++) d[k] = g[k];
     }
 }
 
@@ -196,7 +211,7 @@ void pf_rows(int row, int n, uint16_t mask)
 
 void pf_scroll(int dy)
 {
-    int r, d = dy / 2, n = A26_GRID_ROWS;
+    int r, d = dy >> 1, n = A26_GRID_ROWS;
     if (d > 0) {
         for (r = n - 1; r >= d; r--) mem_copy32(grid + r * 6, grid + (r - d) * 6, 6);
         mem_set32(grid, 0, d * 6 < n * 6 ? d * 6 : n * 6);
@@ -231,14 +246,30 @@ void pf_set(int col, int row) { uint8_t m; uint8_t *p = pf_cell(col, row, &m); i
 void pf_reset(int col, int row) { uint8_t m; uint8_t *p = pf_cell(col, row, &m); if (p) *p &= (uint8_t)~m; }
 int pf_get(int col, int row) { uint8_t m; uint8_t *p = pf_cell(col, row, &m); return p && (*p & m); }
 
+int pf_hit(int x, int y)
+{
+    if ((unsigned)x > 159 || (unsigned)y >= A26_ROWS) return 0;
+#if A26_ASYM
+    return pf_get(x >> 2, y);
+#else
+    if (x >= 80) x = (ctrlpf & PF_REFLECT) ? 159 - x : x - 80;
+    if (x < 16) return (pf0 >> (4 + (x >> 2))) & 1;
+    int c = (x - 16) >> 2;                  /* PF1 bits 7..0, then PF2 bits 0..7 */
+    return c < 8 ? (pfa[y] >> (7 - c)) & 1 : (pfb[y] >> (c - 8)) & 1;
+#endif
+}
+
+int pf_hit_box(int x, int y, int w, int h)
+{
+    int ys[3] = { y, y + (h >> 1), y + h - 1 };
+    for (int k = 0; k < 3; k++) {
+        for (int i = 0; i < w; i += 4) if (pf_hit(x + i, ys[k])) return 1;
+        if (pf_hit(x + w - 1, ys[k])) return 1;
+    }
+    return 0;
+}
+
 #if !A26_ASYM
-/* bit-reversed bytes: PF2 shows its bit 0 first */
-#define RV(b) ((((b) & 1) << 7) | (((b) & 2) << 5) | (((b) & 4) << 3) | (((b) & 8) << 1) | \
-               (((b) & 16) >> 1) | (((b) & 32) >> 3) | (((b) & 64) >> 5) | (((b) & 128) >> 7))
-#define RV4(b) RV(b), RV(b + 1), RV(b + 2), RV(b + 3)
-#define RV16(b) RV4(b), RV4(b + 4), RV4(b + 8), RV4(b + 12)
-#define RV64(b) RV16(b), RV16(b + 16), RV16(b + 32), RV16(b + 48)
-static const uint8_t rev8[256] = { RV64(0), RV64(64), RV64(128), RV64(192) };
 
 /* Sets the columns selected by mask (bit 15 = column 0) of one row. */
 void a26_pf_apply(int row, uint16_t mask, uint16_t value)
@@ -743,6 +774,36 @@ static void read_inputs(const uint8_t *in)
 }
 
 uint8_t *a26_user_ram(void) { return RAM + DD_a26_user; }
+
+/* Open CDFJ identification block in the driver's flash (0x740):
+ * "OCDJ", version, capabilities, free RAM start and size */
+#define OCDJ_MAGIC 0x4A44434Fu
+
+static const volatile uint32_t *ocdj_block(void)
+{
+    uintptr_t a = 0x740;
+    __asm__("" : "+r"(a));     /* a real flash address, not an object */
+    return (const volatile uint32_t *)a;
+}
+
+int a26_driver_version(void)
+{
+    const volatile uint32_t *OCDJ_ID = ocdj_block();
+    return OCDJ_ID[0] == OCDJ_MAGIC ? (int)(OCDJ_ID[1] & 0xFFFF) : 0;
+}
+
+void *a26_extra_ram(int *size)
+{
+#if A26_DRIVER_OPEN
+    const volatile uint32_t *OCDJ_ID = ocdj_block();
+    if (OCDJ_ID[0] == OCDJ_MAGIC && (OCDJ_ID[1] >> 16 & 1)) {
+        if (size) *size = (int)OCDJ_ID[3];
+        return (void *)OCDJ_ID[2];
+    }
+#endif
+    if (size) *size = 0;
+    return 0;
+}
 void ds_point(int ds, int dd) { setPointer(ds, (unsigned)dd); }
 
 int main(void)

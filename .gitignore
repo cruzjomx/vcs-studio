@@ -4,3 +4,4 @@ emu/libemu.a
 dist/
 docs/api/
 build/
+sdk/driver/private/

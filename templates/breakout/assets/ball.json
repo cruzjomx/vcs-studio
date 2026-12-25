@@ -1,0 +1,11 @@
+{
+ "type": "sprite",
+ "name": "ball",
+ "color": "0x0E",
+ "frames": [
+  [
+   "XX......",
+   "XX......"
+  ]
+ ]
+}

@@ -1,0 +1,28 @@
+# VCS Studio project
+
+[project]
+name = "pong"
+version = "1.0"
+
+[video]
+standard = "NTSC"
+kernel_lines = 192
+
+[kernel]
+missiles = true
+max_sprites = 16
+user_display = 0
+line_colors = false
+playfield = "symmetric"
+
+[input]
+# two paddles on the left port; Stella: the mouse turns paddle 0
+controllers = "paddles"
+paddles = 2
+
+[cartridge]
+driver = "original"
+
+[atarivox]
+enabled = false
+save_base = 0x3000

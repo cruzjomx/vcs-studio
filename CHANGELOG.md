@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0 - 2026-12-25
+
+Made for people who know a little C and want a game on the screen fast.
+
+- **Scenes (RAD)**: a scene asset describes a screen (playfield, colors, actors, rules, music, sounds) and the runtime's scene engine plays it: title, play, losing a life, next scene, game over, score line and lives. Eleven behaviors (player, paddle, patrol, bounce, chase, random, fall...), five roles (hero, enemy, item, goal, decor), shots, time limits, win rules, `on_scene_event()` for your own rules, actor API. Names are checked at build time with the list of valid ones.
+- **Scene editor** in VCS Studio: the screen as the console shows it, drag and drop actors, every property and rule on one panel, *Play from this scene* (`a26 build --scene`).
+- **Start screen** in VCS Studio: new game from an example (name, folder, PAL/NTSC) or open a recent one. **Project settings** window for every option of `project.toml`.
+- **Playfield templates**: border, arena, rooms, maze (generated, seed), platforms, bricks, court, road, cave, city, hud; 16 or 40 columns. `a26 playfield list|preview|new`, and a *Template* picker in the playfield editor.
+- **CDFJ driver selection**: the original driver or Open CDFJ (`[cartridge] driver = "open"`), `a26 driver list|install|info|swap`, `a26_driver_version()`, `a26_extra_ram()` for the 524 bytes Open CDFJ leaves free. Open CDFJ is installed by the user, not shipped.
+- **New examples**: `rad` (maze game with no game logic in C), `pong` (two paddles), `breakout` (40-column playfield, paddle or joystick), `racer` (scrolling road, engine sound).
+- **Runtime**: `pf_hit()`, `pf_hit_box()`; `pf_rows40()` and `pf_load40()` about ten times faster.
+- **Plain-language help**: `a26 build` warns when the game uses `float` or divides by a variable; `a26 check` gives the frame of the ARM peak, the typical load and what to do about frames over budget.
+- `a26 new` takes a path (the game is named after the folder).
+- Docs: quick start, scene guide, playfield templates, cookbook, drivers.
+
 ## 1.3.0 - 2026-12-18
 
 - Kernel options in `project.toml`: `line_colors` (COLUBK/COLUPF per line: `line_bg()`, `line_pf_color()`, `line_colors_fill()`), `playfield = "asymmetric"` (40 columns: `pf_rows40()`, `pf_load40()`, 40-column `pf_set/pf_get`), `[input] controllers = "paddles"|"keypad"` (`paddle()`, `paddle_fire()`, `keypad()`, `keypad_pressed()`, `keypad_get()`). `a26 build` turns off what does not fit in the line and says so.

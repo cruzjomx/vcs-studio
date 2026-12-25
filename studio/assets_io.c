@@ -11,7 +11,29 @@
 #include "assets.h"
 #include "speech.h"
 
-static const char *kind_name[] = { "sprite", "playfield", "sfx", "song", "phrase", "logo" };
+static const char *kind_name[] = { "sprite", "playfield", "sfx", "song", "phrase", "logo", "scene" };
+
+const char *const scene_behaviors[] = { "static", "player", "player_h", "player_v", "paddle", "patrol_h", "patrol_v",
+                                        "bounce", "chase", "random", "fall", NULL };
+const char *const scene_roles[] = { "hero", "enemy", "item", "goal", "decor", NULL };
+const char *const scene_wins[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", NULL };
+const char *const scene_shots[] = { "none", "up", "down", "facing", "aimed", NULL };
+const char *const scene_sounds[] = { "shoot", "pickup", "hit", "die", "win", "start", NULL };
+
+static int index_of(const char *const *names, const char *v, int def)
+{
+    for (int i = 0; v && names[i]; i++) if (!strcmp(names[i], v)) return i;
+    return def;
+}
+
+static void scene_defaults(scene_def *sc)
+{
+    memset(sc, 0, sizeof *sc);
+    sc->pf_color = 0x84;
+    sc->reflect = 1;
+    sc->top = 12; sc->bottom = project.lines - 13; sc->left = 8; sc->right = 152;
+    sc->lives = 3; sc->win_score = 100; sc->hud = 1; sc->walls = 1;
+}
 
 void asset_new(asset *a, int kind, const char *name)
 {
@@ -30,12 +52,17 @@ void asset_new(asset *a, int kind, const char *name)
     strcpy(a->pat[0].name, "A");
     strcpy(a->order[0], "A");
     a->rate = 6000;
+    scene_defaults(&a->sc);
+    if (kind == A_SCENE) {
+        int k = 0;
+        for (const char *q = name; *q && k < 6; q++) a->sc.title[k++] = (char)(*q >= 'a' && *q <= 'z' ? *q - 32 : *q);
+    }
     a->dirty = 1;
 }
 
 static int kind_of(const char *t)
 {
-    for (int i = 0; i < 6; i++) if (!strcmp(t, kind_name[i])) return i;
+    for (int i = 0; i < 7; i++) if (!strcmp(t, kind_name[i])) return i;
     return -1;
 }
 
@@ -104,6 +131,47 @@ int asset_load(asset *a, const char *path)
         for (int r = 0; r < MAX_HEIGHT; r++)
             a->color[r] = (uint8_t)(json_as_int(col && col->type == J_ARR && r < col->n ? &col->kids[r] : NULL, solid) & 0xFE);
         if (!a->rows) a->rows = 1;
+    } else if (k == A_SCENE) {
+        scene_def *sc = &a->sc;
+        const jval *act = json_get(j, "actors"), *sfx = json_get(j, "sfx");
+        scene_defaults(sc);
+        snprintf(sc->title, sizeof sc->title, "%s", json_str(j, "title", ""));
+        snprintf(sc->playfield, sizeof sc->playfield, "%s", json_str(j, "playfield", ""));
+        snprintf(sc->next, sizeof sc->next, "%s", json_str(j, "next", ""));
+        snprintf(sc->music, sizeof sc->music, "%s", json_str(j, "music", ""));
+        for (int k2 = 0; k2 < 6; k2++) snprintf(sc->sfx[k2], sizeof sc->sfx[k2], "%s", sfx ? json_str(sfx, scene_sounds[k2], "") : "");
+        sc->bg = (uint8_t)(json_int(j, "background", 0) & 0xFE);
+        sc->pf_color = (uint8_t)(json_int(j, "pf_color", 0x0E) & 0xFE);
+        sc->reflect = strcmp(json_str(j, "pf_mode", "reflect"), "repeat") != 0;
+        sc->pf0 = json_int(j, "pf0", 0);
+        sc->pf_y = json_int(j, "pf_y", 0);
+        sc->top = json_int(j, "top", sc->top); sc->bottom = json_int(j, "bottom", sc->bottom);
+        sc->left = json_int(j, "left", sc->left); sc->right = json_int(j, "right", sc->right);
+        sc->lives = json_int(j, "lives", 3);
+        sc->win = index_of(scene_wins, json_str(j, "win", "none"), 0);
+        sc->win_score = json_int(j, "win_score", 100);
+        sc->time = json_int(j, "time", 0);
+        sc->hud = json_int(j, "hud", 1);
+        sc->walls = json_int(j, "walls", 1);
+        for (int i = 0; act && act->type == J_ARR && i < act->n && sc->nactors < MAX_ACTORS; i++) {
+            const jval *o = &act->kids[i];
+            scene_actor *x = &sc->actors[sc->nactors++];
+            snprintf(x->name, sizeof x->name, "%s", json_str(o, "name", ""));
+            snprintf(x->sprite, sizeof x->sprite, "%s", json_str(o, "sprite", ""));
+            x->behavior = index_of(scene_behaviors, json_str(o, "behavior", "static"), 0);
+            x->role = index_of(scene_roles, json_str(o, "role", x->behavior >= 1 && x->behavior <= 4 ? "hero" : "enemy"), 1);
+            x->shoot = index_of(scene_shots, json_str(o, "shoot", "none"), 0);
+            x->count = json_int(o, "count", 1);
+            x->x = json_int(o, "x", 76); x->y = json_int(o, "y", 90);
+            x->sx = json_int(o, "sx", json_int(o, "spacing_x", 16)); x->sy = json_int(o, "sy", json_int(o, "spacing_y", 0));
+            x->speed = json_int(o, "speed", 1);
+            x->fire_rate = json_int(o, "fire_rate", 4);
+            x->points = json_int(o, "points", x->role == 2 ? 10 : x->role == 1 ? 50 : 0);
+            x->color = (uint8_t)(json_int(o, "color", 0) & 0xFE);
+            x->respawn = json_int(o, "respawn", 0);
+            x->animate = json_int(o, "animate", 0);
+            x->walls = json_int(o, "walls", -1);
+        }
     } else if (k == A_SFX) {
         const jval *fr = json_get(j, "frames");
         a->nsfx = 0;
@@ -243,6 +311,43 @@ int asset_save(asset *a)
             }
             fprintf(f, "  }\n");
         }
+    } else if (a->kind == A_SCENE) {
+        const scene_def *sc = &a->sc;
+        fprintf(f, "  \"title\": \"%s\",\n  \"background\": \"0x%02X\",\n  \"pf_color\": \"0x%02X\",\n", sc->title, sc->bg, sc->pf_color);
+        if (sc->playfield[0]) fprintf(f, "  \"playfield\": \"%s\",\n  \"pf_y\": %d,\n", sc->playfield, sc->pf_y);
+        fprintf(f, "  \"pf_mode\": \"%s\",\n", sc->reflect ? "reflect" : "repeat");
+        if (sc->pf0) fprintf(f, "  \"pf0\": \"0x%02X\",\n", sc->pf0);
+        fprintf(f, "  \"walls\": %s,\n  \"top\": %d,\n  \"bottom\": %d,\n  \"left\": %d,\n  \"right\": %d,\n",
+                sc->walls ? "true" : "false", sc->top, sc->bottom, sc->left, sc->right);
+        fprintf(f, "  \"lives\": %d,\n  \"win\": \"%s\",\n", sc->lives, scene_wins[sc->win]);
+        if (sc->win == 3) fprintf(f, "  \"win_score\": %d,\n", sc->win_score);
+        if (sc->time) fprintf(f, "  \"time\": %d,\n", sc->time);
+        if (!sc->hud) fprintf(f, "  \"hud\": false,\n");
+        if (sc->next[0]) fprintf(f, "  \"next\": \"%s\",\n", sc->next);
+        if (sc->music[0]) fprintf(f, "  \"music\": \"%s\",\n", sc->music);
+        int ns = 0;
+        for (int k = 0; k < 6; k++) if (sc->sfx[k][0]) ns++;
+        if (ns) {
+            fprintf(f, "  \"sfx\": {");
+            for (int k = 0, m = 0; k < 6; k++)
+                if (sc->sfx[k][0]) fprintf(f, "%s\"%s\": \"%s\"", m++ ? ", " : " ", scene_sounds[k], sc->sfx[k]);
+            fprintf(f, " },\n");
+        }
+        fprintf(f, "  \"actors\": [\n");
+        for (int i = 0; i < sc->nactors; i++) {
+            const scene_actor *x = &sc->actors[i];
+            fprintf(f, "    { \"name\": \"%s\", \"sprite\": \"%s\", \"behavior\": \"%s\", \"role\": \"%s\",\n"
+                       "      \"x\": %d, \"y\": %d, \"count\": %d, \"sx\": %d, \"sy\": %d, \"speed\": %d, \"points\": %d",
+                    x->name, x->sprite, scene_behaviors[x->behavior], scene_roles[x->role],
+                    x->x, x->y, x->count, x->sx, x->sy, x->speed, x->points);
+            if (x->shoot) fprintf(f, ", \"shoot\": \"%s\", \"fire_rate\": %d", scene_shots[x->shoot], x->fire_rate);
+            if (x->color) fprintf(f, ", \"color\": \"0x%02X\"", x->color);
+            if (x->respawn) fprintf(f, ", \"respawn\": true");
+            if (x->animate) fprintf(f, ", \"animate\": true");
+            if (x->walls >= 0) fprintf(f, ", \"walls\": %s", x->walls ? "true" : "false");
+            fprintf(f, " }%s\n", i + 1 < sc->nactors ? "," : "");
+        }
+        fprintf(f, "  ]\n");
     } else if (a->kind == A_PHRASE) {
         fprintf(f, "  \"text\": \"%s\",\n", a->text);
         if (a->wav[0]) fprintf(f, "  \"wav\": \"%s\",\n  \"rate\": %d,\n", a->wav, a->rate);

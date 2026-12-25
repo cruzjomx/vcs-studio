@@ -1,0 +1,27 @@
+{
+ "type": "sprite",
+ "name": "guard",
+ "color": "0x46",
+ "frames": [
+  [
+   "..XXXX..",
+   ".XXXXXX.",
+   "XX.XX.XX",
+   "XXXXXXXX",
+   "XXXXXXXX",
+   "XXXXXXXX",
+   "XX.XX.XX",
+   "X..X..X."
+  ],
+  [
+   "..XXXX..",
+   ".XXXXXX.",
+   "X.XX.XXX",
+   "XXXXXXXX",
+   "XXXXXXXX",
+   "XXXXXXXX",
+   "XX.XX.XX",
+   ".X..X..X"
+  ]
+ ]
+}

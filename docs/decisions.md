@@ -43,5 +43,12 @@ One line per decision, with the reason.
 - The keypad is scanned in OVERSCAN (8 lines), the logo reuses the text band with the color write in the cycles the text spends in NOPs.
 - The DSPTR bytes are fetched before the first write: DSPTR moves the pointer that DSCOMM reads from.
 
+- Scenes are data (assets compiled to const tables) run by a runtime engine, not generated C: a beginner edits a scene in the editor or in JSON, an experienced programmer reads one engine and overrides it in `on_scene_event()`. Generated code would have to be regenerated on every change and is harder to mix with your own.
+- The engine resolves touches by role (hero against the others, shots against enemies) instead of every pair: ten actors cost a few hundred instructions, not thousands.
+- Wall tests check only the edge an actor moves into (3 points), not the whole box.
+- Open CDFJ is selected per project and installed per user (`a26 driver install`), never committed: its terms do not allow redistribution. The ROM identifies its driver through the block at 0x740, so `a26_extra_ram()` returns NULL in a ROM swapped back to the original driver.
+- Playfield templates are generated in the tool (a26 and Studio share one file) rather than shipped as JSON: the random ones take a seed and every template comes out 16 or 40 columns wide.
+- The lint after the build reads the symbols the linker pulled from libgcc (float emulation, division): it is exact, costs nothing and points at the two slowest things a C programmer does without knowing.
+
 ---
 (c) 2026 JCV Games

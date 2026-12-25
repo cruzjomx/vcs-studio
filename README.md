@@ -10,12 +10,20 @@ and playfields in the editor, and let the SDK generate the 6507 kernel,
 the bank layout and the timing.
 
 ```
-a26 new mygame --template shooter
+a26 new mygame --template rad
 cd mygame
 a26 run
 ```
 
+New to it? The [quick start](docs/quickstart.md) gets you from nothing to
+a game you changed yourself in fifteen minutes; with **scenes** a whole
+game is made in the editor, without writing its logic.
+
 (c) 2026 JCV Games
+
+![Scene editor](docs/img/scene-editor.png)
+
+![Examples: rad, pong, breakout, racer](docs/img/examples.png)
 
 ![VCS Studio](docs/img/studio.png)
 
@@ -25,12 +33,13 @@ a26 run
 
 | Part | What it does |
 |---|---|
-| `a26` | One command for the whole workflow: `new`, `build`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `kernel eject`, `voice`, `doctor` |
+| `a26` | One command for the whole workflow: `new`, `build`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `playfield`, `driver`, `kernel eject`, `voice`, `doctor`; plain-language hints for slow code and hardware limits |
 | `sdk/6507` | The 6507 kernel, compiled by [cc2600](https://github.com/cruzjomx/cc2600): band kernel with per-band P0/P1 and missile/ball repositioning, 48-pixel text and logo lines, symmetric or asymmetric playfield, optional per-line colors, paddles and keyboard controller, TIA audio and CDFJ digital samples, AtariVox serial and SaveKey I2C |
-| `sdk/arm` | The runtime your game links with: sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
-| `studio/` | VCS Studio, the graphical editor: sprites, playfields (16 or 40 columns) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
+| `sdk/arm` | The runtime your game links with: a scene engine that plays whole games from scene assets (behaviors, roles, shots, score, lives, levels), sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
+| `studio/` | VCS Studio, the graphical editor: start screen with examples, project settings, visual scene editor (drag and drop actors, behaviors, rules), sprites, playfields (16 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
 | `emu/` | Headless emulator (6507 + TIA + RIOT + CDFJ, ARM on Unicorn, AtariVox and SaveKey model, paddles, keyboard controller, NTSC and PAL palettes) used by `check`, `profile`, `shot`, the tests and the player |
-| `templates/` | `blank`, `collect`, `shooter`, `platformer` |
+| `templates/` | `rad` (scenes, no game logic), `collect`, `shooter`, `platformer`, `pong` (paddles), `breakout` (40-column playfield), `racer` (scrolling), `blank` |
+| Drivers | the original CDFJ driver, or Open CDFJ installed with `a26 driver install` ([drivers](docs/drivers.md)) |
 | `docs/` | Manual, asset formats, Space Hive case study, tutorials, hardware notes |
 
 ## Why the checks matter
@@ -96,6 +105,11 @@ then read the [manual](docs/manual.md).
 
 ## Documentation
 
+- [Quick start](docs/quickstart.md)
+- [Scenes (RAD)](docs/rad.md)
+- [Playfield templates](docs/playfields.md)
+- [Cookbook](docs/cookbook.md)
+- [CDFJ drivers](docs/drivers.md)
 - [Contributing](CONTRIBUTING.md)
 - [Manual](docs/manual.md): pipeline, memory map, kernel, runtime API, tools
 - [Asset formats](docs/assets.md)

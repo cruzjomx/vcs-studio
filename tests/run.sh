@@ -13,7 +13,7 @@ export A26_SDK="$ROOT/sdk" A26_TEMPLATES="$ROOT/templates"
 
 cc -O2 -I"$ROOT/emu" "$ROOT/tests/emu_test.c" "$ROOT/emu/libemu.a" -lunicorn -lm -o "$TMP/emu_test"
 
-for t in blank collect shooter platformer; do
+for t in blank collect shooter platformer rad pong breakout racer; do
     (cd "$TMP" && "$A26" new "$t" --template "$t" > /dev/null)
     (cd "$TMP/$t" && "$A26" check --frames 600 | sed 's/^/  /')
     "$TMP/emu_test" "$TMP/$t/build/$t.bin"
@@ -51,6 +51,34 @@ done
     --pixel 100 120 0x00 --pixel 157 162 0x00 --pixel 78 85 0x1E --pixel 70 85 0x00 --pixel 74 100 0x1E --pixel 70 100 0x00
 "$TMP/emu_test" "$TMP/k_asym/build/asymtest.bin" --frames 10 --keys 0x810 \
     --pixel 100 120 0x44 --pixel 157 162 0x1E
+# CDFJ drivers: a stand-in for Open CDFJ (the original driver with an OCDJ
+# block; the emulator does not run driver code) selected with driver = "open"
+mkdir -p "$TMP/drivers"
+cp "$ROOT/sdk/driver/cdfj_driver.bin" "$TMP/drivers/opencdfj.bin"
+printf 'OCDJ\002\001\001\000\364\005\000\100\014\002\000\000' | dd of="$TMP/drivers/opencdfj.bin" bs=1 seek=1856 conv=notrunc 2> /dev/null
+cp -r "$ROOT/tests/driver" "$TMP/driver"
+(cd "$TMP/driver" && "$A26" build > /dev/null)
+"$TMP/emu_test" "$TMP/driver/build/drivertest.bin" --frames 10 --pixel 10 100 0x84     # original: version 0
+"$A26" driver info "$TMP/driver/build/drivertest.bin" | grep -q "original CDFJ driver"
+sed -i 's/^driver = .*/driver = "open"/' "$TMP/driver/project.toml"
+(cd "$TMP/driver" && A26_DRIVERS="$TMP/drivers" "$A26" build > /dev/null)
+"$A26" driver info "$TMP/driver/build/drivertest.bin" | grep -q "Open CDFJ 1.0.2, 524 bytes"
+"$TMP/emu_test" "$TMP/driver/build/drivertest.bin" --frames 10 --pixel 10 100 0x44     # open: version + RAM
+(cd "$TMP/driver" && A26_DRIVERS="$TMP/drivers" "$A26" driver swap build/drivertest.bin --to original -o "$TMP/sw.bin" > /dev/null)
+"$A26" driver info "$TMP/sw.bin" | grep -q "original CDFJ driver"
+(cd "$TMP/driver" && ! XDG_DATA_HOME="$TMP/none" A26_DRIVERS="$TMP/none" "$A26" build 2>&1 | grep -q "a26 driver install") && exit 1
+
+# playfield templates, a scene that names a missing sprite, a26 build --scene
+"$A26" playfield list | grep -q "maze"
+"$A26" playfield preview maze "$TMP/maze.png" > /dev/null
+(cd "$TMP/rad" && "$A26" playfield new court --from court > /dev/null && grep -q '"row_height": 4' assets/court.json)
+cp -r "$TMP/rad" "$TMP/radbad"
+sed -i 's/"sprite": "guard"/"sprite": "ghost"/' "$TMP/radbad/assets/level1.json"
+(cd "$TMP/radbad" && "$A26" build 2>&1 | grep -q 'no sprite named "ghost" (sprites: gem, guard, hero)')
+(cd "$TMP/rad" && "$A26" build --scene level2 > /dev/null && grep -q "a26_test_scene = 1" build/assets.c)
+"$TMP/emu_test" "$TMP/rad/build/rad.bin" --frames 40 --pixel 60 45 0x0E   # HUD: playing at once
+(cd "$TMP/rad" && "$A26" build > /dev/null && ! grep -q a26_test_scene build/assets.c)
+
 # imports (PNG sprite and playfield, MIDI song), a pattern song, the debugger
 (cd "$TMP" && "$A26" new imp > /dev/null)
 cd "$TMP/imp"

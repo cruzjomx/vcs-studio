@@ -16,8 +16,8 @@ CC2600_DIR ?= third_party/cc2600
 
 EMU_SRC  := emu/a26emu.c emu/avox.c emu/hw.c emu/gen_interp.c emu/lib.c emu/dis6502.c
 EMU_OBJ  := $(EMU_SRC:.c=.o)
-A26_SRC  := a26/main.c a26/util.c a26/assets.c a26/speech.c a26/debug.c a26/import.c
-STUDIO_SRC := $(wildcard studio/*.c) a26/util.c a26/assets.c a26/speech.c a26/import.c
+A26_SRC  := a26/driver.c a26/pftemplates.c a26/main.c a26/util.c a26/assets.c a26/speech.c a26/debug.c a26/import.c
+STUDIO_SRC := $(wildcard studio/*.c) a26/driver.c a26/pftemplates.c a26/util.c a26/assets.c a26/speech.c a26/import.c
 SDL_CFLAGS := $(shell sdl2-config --cflags 2>/dev/null)
 SDL_LIBS   := $(shell sdl2-config --libs 2>/dev/null) -lSDL2_ttf
 

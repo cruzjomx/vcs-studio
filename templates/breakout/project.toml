@@ -1,0 +1,29 @@
+# VCS Studio project
+
+[project]
+name = "breakout"
+version = "1.0"
+
+[video]
+standard = "NTSC"
+kernel_lines = 192
+
+[kernel]
+missiles = false
+max_sprites = 16
+user_display = 0
+line_colors = false
+# 40 columns, so every brick can go on its own
+playfield = "asymmetric"
+
+[input]
+# paddles: Stella maps the mouse to paddle 0. Set "joystick" to play with a joystick.
+controllers = "paddles"
+paddles = 1
+
+[cartridge]
+driver = "original"
+
+[atarivox]
+enabled = false
+save_base = 0x3000

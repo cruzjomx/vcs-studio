@@ -1,0 +1,13 @@
+[project]
+name = "drivertest"
+version = "1.0"
+
+[video]
+standard = "NTSC"
+kernel_lines = 192
+
+[cartridge]
+driver = "original"
+
+[atarivox]
+enabled = false

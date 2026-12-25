@@ -1,0 +1,17 @@
+{
+ "type": "sprite",
+ "name": "traffic",
+ "color": "0x86",
+ "frames": [
+  [
+   ".XXXXXX.",
+   "XXXXXXXX",
+   "XX....XX",
+   ".XXXXXX.",
+   "..XXXX..",
+   "..X..X..",
+   ".XXXXXX.",
+   "XX.XX.XX"
+  ]
+ ]
+}

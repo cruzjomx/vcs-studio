@@ -199,6 +199,7 @@ void project_defaults(a26_project *p, const char *name)
     p->save_base = 0x3000;
     p->user_display = 256;
     strcpy(p->controllers, "joystick");
+    strcpy(p->driver, "original");
     p->paddles = 2;
 }
 
@@ -243,6 +244,9 @@ int project_load(const char *path, a26_project *p, char *err, size_t errlen)
         } else if (!strcmp(section, "input")) {
             if (!strcmp(key, "controllers")) snprintf(p->controllers, sizeof p->controllers, "%s", val);
             else if (!strcmp(key, "paddles")) p->paddles = iv;
+        } else if (!strcmp(section, "cartridge")) {
+            if (!strcmp(key, "driver")) snprintf(p->driver, sizeof p->driver, "%s", val);
+            else if (!strcmp(key, "driver_file")) snprintf(p->driver_file, sizeof p->driver_file, "%s", val);
         } else if (!strcmp(section, "atarivox")) {
             if (!strcmp(key, "enabled")) p->avox = iv;
             else if (!strcmp(key, "save_base")) p->save_base = iv;
@@ -267,11 +271,14 @@ int project_save(const char *path, const a26_project *p)
         "# COLUPF and COLUBK on every line (line_bg(), line_pf_color())\nline_colors = %s\n"
         "# symmetric (16 columns, repeated or mirrored) or asymmetric (40 columns)\nplayfield = \"%s\"\n\n"
         "[input]\n# joystick, paddles or keypad (left port)\ncontrollers = \"%s\"\npaddles = %d\n\n"
+        "[cartridge]\n# CDFJ driver: original, or open (Open CDFJ, see a26 driver list)\ndriver = \"%s\"\n%s%s%s\n"
         "[atarivox]\nenabled = %s\n"
         "# first EEPROM byte of this game; use the range allocated to it\nsave_base = 0x%04X\n",
         p->name, p->version, p->standard, p->lines, p->missiles ? "true" : "false",
         p->max_sprites, p->user_display, p->line_colors ? "true" : "false", p->asym ? "asymmetric" : "symmetric",
-        p->controllers, p->paddles, p->avox ? "true" : "false", p->save_base);
+        p->controllers, p->paddles, p->driver[0] ? p->driver : "original",
+        p->driver_file[0] ? "driver_file = \"" : "", p->driver_file, p->driver_file[0] ? "\"\n" : "",
+        p->avox ? "true" : "false", p->save_base);
     fclose(f);
     return 0;
 }

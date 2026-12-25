@@ -14,6 +14,7 @@
  *   a26 assets                                         compile assets only
  *   a26 kernel eject                                   customize the 6507 kernel
  *   a26 voice file.wav [--rate n]                      preview 4-bit speech
+ *   a26 driver list|install|info|swap                  CDFJ driver selection
  *   a26 doctor [--install]                             check dependencies
  *
  * (c) 2026 JCV Games
@@ -31,6 +32,8 @@
 #include "assets.h"
 #include "import.h"
 #include "util.h"
+#include "driver.h"
+#include "pftemplates.h"
 
 static a26_project proj;
 static char err[1024];
@@ -88,14 +91,23 @@ static int cmd_new(int argc, char **argv)
     const char *name = argc > 1 && argv[1][0] != '-' ? argv[1] : NULL;
     const char *tpl = opt(argc, argv, "--template", "blank");
     char src[2400], path[1100];
-    if (!name) return fail("%s", "usage: a26 new <name> [--template blank|collect|shooter|platformer]");
+    if (!name) return fail("%s", "usage: a26 new <name> [--template t]\n"
+                                 "  templates: rad (scenes, no code), collect, shooter, platformer, pong, breakout, racer, blank");
     if (file_exists(name)) return fail("%s already exists", name);
     snprintf(src, sizeof src, "%s/%s", templates_root(), tpl);
-    if (!file_exists(src)) return fail("no template \"%s\" (blank, collect, shooter, platformer)", tpl);
+    if (!file_exists(src)) return fail("no template \"%s\" (rad, collect, shooter, platformer, pong, breakout, racer, blank)", tpl);
     copy_tree(src, name);
     snprintf(path, sizeof path, "%s/project.toml", name);
     if (project_load(path, &proj, err, sizeof err)) project_defaults(&proj, name);
-    snprintf(proj.name, sizeof proj.name, "%s", name);
+    {
+        /* the game name is the folder name, letters, digits and '_' */
+        const char *base = strrchr(name, '/');
+        base = base && base[1] ? base + 1 : name;
+        size_t k = 0;
+        for (; *base && k + 1 < sizeof proj.name; base++)
+            proj.name[k++] = (char)(isalnum((unsigned char)*base) ? *base : '_');
+        proj.name[k] = 0;
+    }
     if (flag(argc, argv, "--pal")) { strcpy(proj.standard, "PAL"); proj.lines = 228; }
     if (flag(argc, argv, "--no-avox")) proj.avox = 0;
     project_save(path, &proj);
@@ -129,9 +141,30 @@ static void explain(void)
     free(log);
 }
 
+/* Things that build fine but cost a lot on the ARM7: found in the symbols
+ * the linker pulled from libgcc. */
+static void lint(void)
+{
+    FILE *p = popen("arm-none-eabi-nm build/arm.elf 2>/dev/null", "r");
+    char line[256];
+    int fl = 0, dv = 0;
+    if (!p) return;
+    while (fgets(line, sizeof line, p)) {
+        if (strstr(line, "__aeabi_f") || strstr(line, "__aeabi_d") || strstr(line, "__addsf3") || strstr(line, "__adddf3")) fl = 1;
+        if (strstr(line, "__aeabi_idiv") || strstr(line, "__aeabi_uidiv") || strstr(line, "__divsi3") || strstr(line, "__udivsi3") ||
+            strstr(line, "__aeabi_ldiv") || strstr(line, "__aeabi_uldiv")) dv = 1;
+    }
+    pclose(p);
+    if (fl) fprintf(stderr, "hint: the game uses float or double. The ARM has no floating point: every operation\n"
+                            "      is a library call of hundreds of instructions. Use fixed point: fx, FX(1.5), fx_mul().\n");
+    if (dv) fprintf(stderr, "hint: the game divides (/ or %%) by a variable. The ARM7 has no divide instruction:\n"
+                            "      each one is a loop of 40-100 instructions. Use shifts (x >> 3), fx_div8() or a table.\n");
+}
+
 static int cmd_build(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *scene = opt(argc, argv, "--scene", NULL);
+    if (scene) setenv("A26_TEST_SCENE", scene, 1); else unsetenv("A26_TEST_SCENE");
     if (load_project() || build_assets()) return 1;
     int r = run_cmd("make -s -f '%s/mk/a26.mk' NAME='%s' A26_SDK='%s' CC2600_INC='%s' %s > build/make.log 2>&1",
                     sdk_root(), proj.name, sdk_root(), cc2600_headers(),
@@ -140,6 +173,7 @@ static int cmd_build(int argc, char **argv)
     char *log = file_read("build/make.log", NULL);
     if (log && strstr(log, "warning")) fputs(log, stderr);
     free(log);
+    lint();
     printf("build/%s.bin\n", proj.name);
     return 0;
 }
@@ -172,7 +206,9 @@ static void bot_input(int f)
 static int cmd_check(int argc, char **argv)
 {
     int frames = atoi(opt(argc, argv, "--frames", "600")), lmin = 999, lmax = 0, bad = 0;
-    uint32_t vb_max = 0, os_max = 0;
+    uint32_t vb_max = 0, os_max = 0, vb_sum = 0, vb_n = 0, over = 0;
+    int vb_frame = 0;
+    static uint32_t vb_hist[4096];
     int pal = !strcmp(proj.standard, "PAL"), want = pal ? 312 : 262;
     if (cmd_build(argc, argv) || load_rom()) return 1;
     for (int f = 0; f < frames; f++) {
@@ -187,7 +223,8 @@ static int cmd_check(int argc, char **argv)
             if (flag(argc, argv, "-v"))
                 printf("  frame %d: %d lines, ARM %u/%u instructions\n", f, l, s->instr[0], s->instr[1]);
         }
-        if (s->calls > 0 && s->instr[0] > vb_max) vb_max = s->instr[0];
+        if (s->calls > 0 && s->instr[0] > vb_max) { vb_max = s->instr[0]; vb_frame = f; }
+        if (s->calls > 0) { vb_sum += s->instr[0]; if (vb_n < 4096) vb_hist[vb_n] = s->instr[0]; vb_n++; }
         if (s->calls > 1 && s->instr[1] > os_max) os_max = s->instr[1];
     }
     /* Budget estimate: about 500 ARM instructions per TIM64T unit of the
@@ -204,8 +241,16 @@ static int cmd_check(int argc, char **argv)
     uint32_t vb_budget = (uint32_t)vb_tim * 500, os_budget = (uint32_t)(os_tim > 12 ? os_tim - 12 : 1) * 500;
     printf("VCS Studio check: %s (%s, %d frames)\n", proj.name, proj.standard, frames);
     printf("  scanlines      %d..%d (want %d)%s\n", lmin, lmax, want, bad ? "  <-- frames with wrong length" : "  ok");
+    for (uint32_t i = 0; i < vb_n && i < 4096; i++) over += vb_hist[i] > vb_budget;
+    uint32_t vb_avg = vb_n ? vb_sum / vb_n : 0;
     printf("  ARM VBLANK     %u instructions, %u%% of the Harmony budget%s\n", vb_max,
            vb_budget ? vb_max * 100 / vb_budget : 0, vb_max > vb_budget ? "  <-- too slow for real hardware" : "");
+    printf("                 peak at frame %d, typical %u (%u%%)%s\n", vb_frame, vb_avg,
+           vb_budget ? vb_avg * 100 / vb_budget : 0, over ? "" : "");
+    if (over)
+        printf("                 %u frame%s over budget: on a console %s one frame each. Spread the work\n"
+               "                 (update half of the enemies per frame, draw a level in pieces).\n",
+               over, over > 1 ? "s" : "", over > 1 ? "they repeat" : "it repeats");
     printf("  ARM OVERSCAN   %u instructions, %u%% of the Harmony budget%s\n", os_max,
            os_budget ? os_max * 100 / os_budget : 0, os_max > os_budget ? "  <-- too slow for real hardware" : "");
     char *log = file_read("build/dasm.log", NULL);
@@ -519,8 +564,8 @@ static int usage(void)
     printf("VCS Studio %s - Atari 2600 development in C (CDFJ)  %s\n\n"
            "usage: a26 <command> [options]\n\n"
            "  new <name> [--template t] [--pal] [--no-avox]   create a project\n"
-           "            templates: blank, collect, shooter, platformer\n"
-           "  build                     build build/<name>.bin\n"
+           "            templates: blank, collect, shooter, platformer, rad, pong, breakout, racer\n"
+           "  build [--scene s]         build build/<name>.bin (--scene: start at scene s, for testing)\n"
            "  run [--emu] [--avox]      build and play (Stella, or the built-in player)\n"
            "  check [--frames n]        scanlines, ARM budget, ROM/RAM map\n"
            "  debug                     interactive debugger (breakpoints, RAM, display data)\n"
@@ -533,9 +578,61 @@ static int usage(void)
            "  assets                    compile assets/*.json into build/assets.c\n"
            "  kernel eject              copy the 6507 kernel into the project to customize it\n"
            "  voice file.wav [--rate n] preview a WAV as 4-bit digital speech\n"
+           "  playfield list|preview|new   ready-made playfields: maze, rooms, bricks...\n"
+           "  driver list|install|info|swap   CDFJ drivers: original or Open CDFJ\n"
            "  doctor [--install]        check and install the toolchain\n"
            "  version\n", A26_VERSION, A26_COPYRIGHT);
     return 0;
+}
+
+/* a26 playfield list | preview <template> [out.png] [--wide] [--seed n]
+ *               | new <name> --from <template> [--seed n]   (in a project) */
+static int cmd_playfield(int argc, char **argv, int in_project)
+{
+    const char *sub = argc > 1 ? argv[1] : "list";
+    if (!strcmp(sub, "list")) {
+        printf("Playfield templates (a26 playfield new <name> --from <template>):\n");
+        for (int i = 0; i < pft_count(); i++) printf("  %-10s %s\n", pft_get(i)->name, pft_get(i)->desc);
+        return 0;
+    }
+    int wide = flag(argc, argv, "--wide") || (in_project && proj.asym);
+    unsigned seed = (unsigned)atoi(opt(argc, argv, "--seed", "0"));
+    uint64_t rows[64];
+    int rh, n, t;
+    if (!strcmp(sub, "preview")) {
+        if (argc < 3) return fail("%s", "usage: a26 playfield preview <template> [out.png] [--wide] [--seed n]");
+        if ((t = pft_find(argv[2])) < 0) return fail("no template \"%s\" (a26 playfield list)", argv[2]);
+        n = pft_make(t, wide, seed, rows, &rh);
+        const char *out = argc > 3 && argv[3][0] != '-' ? argv[3] : "playfield.png";
+        static unsigned char rgb[160 * 192 * 3], big[320 * 192 * 3];
+        const unsigned char bg[3] = { 20, 24, 60 }, fg[3] = { 120, 200, 120 };
+        pft_render(rows, n, rh, wide, 1, rgb, 192, bg, fg);
+        for (int y = 0; y < 192; y++)               /* wide pixels, like the TV */
+            for (int x = 0; x < 320; x++) memcpy(big + 3 * (y * 320 + x), rgb + 3 * (y * 160 + x / 2), 3);
+        if (write_png(out, big, 320, 192)) return fail("cannot write %s", out);
+        printf("%s: %s, %d rows of %d lines, %d columns\n", out, argv[2], n, rh, wide ? 40 : 16);
+        return 0;
+    }
+    if (!strcmp(sub, "new")) {
+        const char *from = opt(argc, argv, "--from", NULL);
+        if (!in_project) return fail("%s", "a26 playfield new runs inside a project");
+        if (argc < 3 || argv[2][0] == '-' || !from) return fail("%s", "usage: a26 playfield new <name> --from <template> [--seed n]");
+        if ((t = pft_find(from)) < 0) return fail("no template \"%s\" (a26 playfield list)", from);
+        char path[600];
+        snprintf(path, sizeof path, "assets/%s.json", argv[2]);
+        if (file_exists(path) && !flag(argc, argv, "--force")) return fail("%s exists (use --force to replace it)", path);
+        n = pft_make(t, wide, seed, rows, &rh);
+        if (pft_write_json(path, argv[2], wide, rows, n, rh)) return fail("cannot write %s", path);
+        char up[64];
+        size_t k = 0;
+        for (const char *q = argv[2]; *q && k + 1 < sizeof up; q++) up[k++] = (char)(isalnum((unsigned char)*q) ? toupper((unsigned char)*q) : '_');
+        up[k] = 0;
+        printf("%s: %s template, %d rows of %d lines (%d lines tall), %d columns\n"
+               "  draw it with pf_load%s(pf_%s, PF_%s_ROWS, PF_%s_HEIGHT, y) or name it in a scene\n",
+               path, from, n, rh, n * rh, wide ? 40 : 16, wide ? "40" : "", argv[2], up, up);
+        return 0;
+    }
+    return fail("%s", "usage: a26 playfield list | preview <template> [out.png] | new <name> --from <template>");
 }
 
 int main(int argc, char **argv)
@@ -547,6 +644,8 @@ int main(int argc, char **argv)
     if (!strcmp(c, "new")) return cmd_new(argc, argv);
     if (!strcmp(c, "doctor")) return cmd_doctor(argc, argv);
     if (!strcmp(c, "voice")) return cmd_voice(argc, argv);
+    if (!strcmp(c, "driver")) return cmd_driver(argc, argv);
+    if (!strcmp(c, "playfield") && (argc < 2 || strcmp(argv[1], "new"))) return cmd_playfield(argc, argv, file_exists("project.toml") && !load_project());
     if (!strcmp(c, "version") || !strcmp(c, "--version")) { printf("a26 %s %s\n", A26_VERSION, A26_COPYRIGHT); return 0; }
     if (!strcmp(c, "help") || !strcmp(c, "--help") || !strcmp(c, "-h")) return usage();
     if (load_project()) return 1;
@@ -556,6 +655,7 @@ int main(int argc, char **argv)
     if (!strcmp(c, "check")) return cmd_check(argc, argv);
     if (!strcmp(c, "debug")) return cmd_debug(argc, argv);
     if (!strcmp(c, "import")) return cmd_import(argc, argv);
+    if (!strcmp(c, "playfield")) return cmd_playfield(argc, argv, 1);
     if (!strcmp(c, "profile")) return cmd_profile(argc, argv);
     if (!strcmp(c, "shot")) return cmd_shot(argc, argv);
     if (!strcmp(c, "flash")) return cmd_flash(argc, argv);
