@@ -19,13 +19,45 @@ a26 play
 ```
 
 No C needed to begin: open VCS Studio, choose the kind of game, the hero and
-the enemies, and press *Make the game and play*. The result is a `.bin`
-cartridge ([no code](docs/no-code.md)), or in one command:
+the enemies, and press *Make the game and play* ([no code](docs/no-code.md)).
+
+## Straight to a .bin, in one step
+
+Every kind of project compiles directly to a `.bin`, the cartridge image that
+emulators and flash cartridges play. There is nothing to assemble, link or
+convert afterwards.
+
+| Project | Size of the `.bin` | Plays on |
+|---|---|---|
+| Classic 4K | 4,096 bytes | any emulator, flash cartridge or EPROM of that size |
+| Classic 8K (F8), with or without Superchip | 8,192 bytes | any emulator or cartridge with that format |
+| Classic 16K (F6), with or without Superchip | 16,384 bytes | the same |
+| Classic 32K (F4), with or without Superchip | 32,768 bytes | the same |
+| CDFJ | 32,768 bytes | Stella, Harmony, Melody, PlusCart |
+
+**In VCS Studio**, the same buttons for all of them:
+
+- *Make the game and play* creates the game, compiles it and runs it.
+- *Build* compiles the open project to `build/<name>.bin`.
+- *Save the .bin...* puts the cartridge where you want it, such as an SD card.
+
+**In a terminal**, a complete game with one command:
 
 ```
-a26 make caves --game maze --hero cat --enemy bat --out caves.bin
-a26 make bricks --cart 8k --superchip --game bricks         # a plain cartridge
+a26 make caves --game maze --hero cat --enemy bat --out caves.bin       # CDFJ
+a26 make bricks --cart 8k --superchip --game bricks --out bricks.bin    # Classic
 ```
+
+And in the folder of a project that you already have:
+
+```
+a26 build                  # build/<name>.bin
+a26 export mygame.bin      # builds it and saves it there
+a26 play                   # builds it and plays it
+```
+
+In a CDFJ project, `build/arm.bin` is only the ARM code, a piece of the
+cartridge. The one to play has the name of the project.
 
 ![The game maker](docs/img/game-maker.png)
 
