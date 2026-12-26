@@ -18,7 +18,8 @@ typedef struct {
 int pft_count(void);
 const pft_info *pft_get(int i);
 int pft_find(const char *name);
-/* Draws template t into rows (bit width-1 = column 0; 16 or 40 columns).
+/* Draws template t into rows (bit width-1 = column 0). wide: 0 is 16 columns,
+ * 1 is 40; for Classic, 16, or the 32 of a wide playfield.
  * Returns the number of rows; seed changes maze, cave and city. */
 int pft_make(int t, int wide, unsigned seed, uint64_t *rows, int *row_height);
 int pft_write_json(const char *path, const char *name, int wide, const uint64_t *rows, int nrows, int row_height);

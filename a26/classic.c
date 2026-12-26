@@ -173,7 +173,8 @@ static int playfield(ctx *c, const jval *a, const char *id, const char *ID)
         p[CLASSIC_PF_ROWS * 2 + to] = width == 32 ? mirror8(bits8(s, 24)) : p[to];
         p[CLASSIC_PF_ROWS * 3 + to] = width == 32 ? bits8(s, 16) : p[CLASSIC_PF_ROWS + to];
         k[to] = (uint8_t)((colors && colors->type == J_ARR && src < colors->n ? json_as_int(&colors->kids[src], solid) : solid) & 0xFE);
-        int wall = margin[0] == 'w' || (margin[0] == 'e' && margin[1] == 'x' && (p[to] & 0x80));
+        int wall = margin[0] == 'w' || (margin[0] == 'e' && margin[1] == 'x' && (p[to] & 0x80) &&
+                                           (width != 32 || (strlen(s) > 31 && !strchr(". 0", s[31]))));   /* one margin for both sides */
         k[to] |= !wall;                                 /* bit 0 of the color: no margin */
     }
     if (c->pf_set && c->pf_set[c->pf.n] != c->set) {        /* in another bank */
@@ -361,7 +362,7 @@ static void table(FILE *f, const char *name, const char *lo, const char *hi, con
     }
 }
 
-/* Does the C code of the project mention this word? What the game does not
+/* How many times the C code of the project mentions this word. What the game does not
  * use stays out of the cartridge. */
 static int uses(const char *dir, const char *word)
 {
@@ -372,7 +373,7 @@ static int uses(const char *dir, const char *word)
     struct dirent *e;
     snprintf(path, sizeof path, "%s/src", dir);
     d = opendir(path);
-    while (d && !found && (e = readdir(d))) {
+    while (d && (e = readdir(d))) {
         size_t l = strlen(e->d_name);
         if (l < 3 || (strcmp(e->d_name + l - 2, ".c") && strcmp(e->d_name + l - 2, ".h"))) continue;
         snprintf(path, sizeof path, "%s/src/%s", dir, e->d_name);
@@ -386,8 +387,8 @@ static int uses(const char *dir, const char *word)
             }
             if (!*q) break;
         }
-        for (char *q = s; q && !found && (q = strstr(q, word)); q += wl)
-            found = (q == s || !(isalnum((unsigned char)q[-1]) || q[-1] == '_')) &&
+        for (char *q = s; q && (q = strstr(q, word)); q += wl)
+            found += (q == s || !(isalnum((unsigned char)q[-1]) || q[-1] == '_')) &&
                     (word[wl - 1] == '_' || !(isalnum((unsigned char)q[wl]) || q[wl] == '_'));
         free(s);
     }
@@ -700,7 +701,9 @@ int classic_assets(const char *dir, const a26_project *p, int sets, char *err, s
     u.save = p->avox && (uses(dir, "best_save") || uses(dir, "best_load"));
     u.pfram = uses(dir, "pf_copy");
     u.texts = uses(dir, "text_show");
-    u.paddles = uses(dir, "paddle") ? 1 + uses(dir, "paddle(1)") : 0;
+    u.paddles = uses(dir, "paddle") ? 1 + (uses(dir, "paddle") > uses(dir, "paddle(0)")) : 0;
+    if (u.paddles && strcmp(p->controllers, "paddles"))
+        fprintf(stderr, "a26: the game reads paddles: choose them in Project settings, or write controllers = \"paddles\" in project.toml\n");
     c.lanes = uses(dir, "lane_draw") || uses(dir, "lane_x") || uses(dir, "lane_id");
     c.wide = has_wide(dir, names, nn);
     if (c.lanes && c.wide) return bad(&c, "lanes and playfields of 32 columns do not go together: %s%s", "make them 16 columns wide", "");

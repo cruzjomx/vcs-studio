@@ -5,7 +5,6 @@
  * (c) 2026 JCV Games
  */
 #include "assets.h"
-#include "options.h"
 
 #define TITLE 0
 #define PLAY  1
@@ -14,6 +13,8 @@
 #define TOP    4                /* below the wall of the top */
 #define BOTTOM 83
 #define BAT    SPR_HERO_HEIGHT
+
+#include "options.h"
 
 unsigned char mode, two, held, wait;
 unsigned char going_left, going_up, slope, part, fast;
@@ -132,12 +133,9 @@ void on_vblank()
     } else held = 0;
 
     if (mode != PLAY) { idle(); return; }
-    if (joy_up(0) && obj_y[0] > TOP) obj_y[0]--;
-    if (joy_down(0) && obj_y[0] < BOTTOM - BAT) obj_y[0]++;
-    if (two) {
-        if (joy_up(1) && obj_y[1] > TOP) obj_y[1]--;
-        if (joy_down(1) && obj_y[1] < BOTTOM - BAT) obj_y[1]++;
-    } else if (!going_left && (rand8() & 15) < CPU_SKILL) {
+    MOVE_BAT(0);
+    if (two) { MOVE_BAT(1); }
+    else if (!going_left && (rand8() & 15) < CPU_SKILL) {
         if (obj_y[4] < obj_y[1] + 4 && obj_y[1] > TOP) obj_y[1]--;
         if (obj_y[4] > obj_y[1] + 5 && obj_y[1] < BOTTOM - BAT) obj_y[1]++;
     }

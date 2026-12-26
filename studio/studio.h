@@ -69,6 +69,7 @@ typedef struct {
     uint8_t gfx[MAX_FRAMES][MAX_HEIGHT];
     uint8_t color[MAX_HEIGHT];
     /* playfield (16 or 40 columns) and logo (48 columns, colors in color[]) */
+    char only[400];                     /* sprites: "playfields", see docs/assets.md */
     int rows, row_height, pf_w;
     uint64_t pf[MAX_PF_ROWS];
     int margin;                /* Classic playfields: PF_MARGINS */
@@ -123,7 +124,7 @@ void classic_page(void);
 
 /* maker_ui.c */
 int choice(const char *const *names, int n, int w, int *sel);
-int sprite_choice(const char *label, int groups, char *name, size_t n);
+int sprite_choice(const char *label, int groups, int max_rows, char *name, size_t n);
 void maker_page(void);
 void library_open(asset *a);                      /* sprite: replace it; scene: add an actor */
 void library_window(void);

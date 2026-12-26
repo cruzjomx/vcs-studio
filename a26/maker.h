@@ -23,6 +23,7 @@ typedef struct {
     int difficulty;            /* 0 easy, 1 normal, 2 hard */
     int colors;                /* index of maker_colors[] */
     int two;                   /* one or two players together */
+    int paddles;               /* Classic: paddles in place of the joystick */
     int save;                  /* best scores in an AtariVox or SaveKey */
     unsigned seed;             /* mazes, ledges and positions */
 } maker_options;

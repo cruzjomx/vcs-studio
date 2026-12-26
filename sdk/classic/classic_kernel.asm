@@ -102,6 +102,16 @@ cl_idle_os                      ; a26 check measures the time spent here
         and #$80
         ora cl_tmp              ; b7 player 1, b6 player 0
         eor #$C0
+        IFCONST CL_PADDLES
+        sta cl_tmp              ; and the buttons of the paddles, which are the
+        lda SWCHA               ; right and left of the joystick
+        eor #$FF
+        and #$C0
+        asl
+        bcc .nopad
+        ora #$40
+.nopad  ora cl_tmp
+        ENDIF
         sta WSYNC
         tax
         eor cl_fire             ; changed since the last frame...

@@ -45,6 +45,7 @@ void idle()
     else if (frame_count & 64) text_show(TEXT_OVER);
     else text_hide();
     if (fire_pressed(0)) start();
+    MOVE_BAT();
 }
 
 void on_init()
@@ -101,8 +102,7 @@ void on_vblank()
 {
     unsigned char d;
     if (mode != PLAY) { idle(); return; }
-    if (joy_left(0) && obj_x[0] > 17) obj_x[0] = obj_x[0] - 2;
-    if (joy_right(0) && obj_x[0] < 127) obj_x[0] = obj_x[0] + 2;
+    MOVE_BAT();
 
     if (stuck) {
         ball_draw(obj_x[0] + 7, 77, 2);

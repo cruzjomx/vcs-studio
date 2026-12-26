@@ -141,12 +141,12 @@ int import_png_sprite(const char *png, const char *name, int frame_w, const char
 
 int import_png_playfield(const char *png, const char *name, int row_height, int wide, const char *out, char *err, size_t errlen)
 {
-    int w, h, comp, x0 = 0, step, cols = wide ? 40 : 16;
+    int w, h, comp, x0 = 0, step, cols = wide == 32 ? 32 : wide ? 40 : 16;
     unsigned char *img = stbi_load(png, &w, &h, &comp, 4);
     if (!img) { snprintf(err, errlen, "%s: %s", png, stbi_failure_reason()); return -1; }
     if (wide) {
-        if (w % 40) { stbi_image_free(img); snprintf(err, errlen, "%s: width must be 40 or a multiple of 40", png); return -1; }
-        step = w / 40;
+        if (w % cols) { stbi_image_free(img); snprintf(err, errlen, "%s: width must be %d or a multiple of %d", png, cols, cols); return -1; }
+        step = w / cols;
     }
     else if (w == 40) { x0 = 4; step = 1; }
     else if (w % 16 == 0) step = w / 16;
@@ -155,7 +155,7 @@ int import_png_playfield(const char *png, const char *name, int row_height, int 
     FILE *f = fopen(out, "w");
     if (!f) { stbi_image_free(img); snprintf(err, errlen, "cannot write %s", out); return -1; }
     fprintf(f, "{\n  \"type\": \"playfield\",\n  \"name\": \"%s\",\n%s  \"row_height\": %d,\n  \"rows\": [\n",
-            name, wide ? "  \"width\": 40,\n" : "", row_height > 0 ? row_height : 8);
+            name, wide == 32 ? "  \"width\": 32,\n" : wide ? "  \"width\": 40,\n" : "", row_height > 0 ? row_height : 8);
     for (int y = 0; y < rows; y++) {
         uint64_t bits = 0;
         char row[44];

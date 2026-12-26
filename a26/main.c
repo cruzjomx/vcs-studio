@@ -569,7 +569,8 @@ static int cmd_make(int argc, char **argv)
                "                [--music song|none] [--title TEXT] [--seed n] [--two-players]\n"
                "                [--save-scores] [--pal] [--out file.bin]\n\nGames:\n");
         for (int i = 0; i < maker_games(); i++) printf("  %-10s %s\n", maker_game_get(i)->name, maker_game_get(i)->desc);
-        printf("\nGames for a plain cartridge (--cart 4k|8k|16k|32k [--superchip] [--arena 1..3]):\n");
+        printf("\nGames for a plain cartridge (--cart 4k|8k|16k|32k [--superchip] [--arena 1..3]\n"
+               "[--paddles], in duel and bricks):\n");
         for (int i = 0; i < classic_games(); i++) if (classic_game_get(i)->makes)
             printf("  %-10s %s (%dk%s)\n", classic_game_get(i)->name, classic_game_get(i)->desc, classic_game_get(i)->min_kb,
                    classic_game_get(i)->superchip ? " with Superchip" : " or more");
@@ -596,6 +597,7 @@ static int cmd_make(int argc, char **argv)
     o.seed = (unsigned)atoi(opt(argc, argv, "--seed", "1"));
     o.two = flag(argc, argv, "--two-players");
     o.save = flag(argc, argv, "--save-scores");
+    o.paddles = flag(argc, argv, "--paddles");
     if ((o.difficulty = name_in(maker_difficulties, opt(argc, argv, "--difficulty", "normal"))) < 0) return fail("%s", "--difficulty easy, normal or hard");
     if ((o.colors = name_in(maker_colors, opt(argc, argv, "--colors", "night"))) < 0) return fail("%s", "--colors night, ocean, forest, lava or dusk");
     const char *t = opt(argc, argv, "--title", NULL);
@@ -786,7 +788,7 @@ static int cmd_import(int argc, char **argv)
     if (!strcmp(kind, "sprite"))
         r = import_png_sprite(file, name, atoi(opt(argc, argv, "--frame-width", "0")), out, err, sizeof err);
     else if (!strcmp(kind, "playfield"))
-        r = import_png_playfield(file, name, atoi(opt(argc, argv, "--row-height", "8")), flag(argc, argv, "--wide"), out, err, sizeof err);
+        r = import_png_playfield(file, name, atoi(opt(argc, argv, "--row-height", "8")), !flag(argc, argv, "--wide") ? 0 : project_classic(&proj) ? 32 : 1, out, err, sizeof err);
     else if (!strcmp(kind, "logo"))
         r = import_png_logo(file, name, out, err, sizeof err);
     else if (!strcmp(kind, "song"))
@@ -852,7 +854,7 @@ static int cmd_playfield(int argc, char **argv, int in_project)
         return 0;
     }
     int classic = in_project && project_classic(&proj);
-    int wide = !classic && (flag(argc, argv, "--wide") || (in_project && proj.asym));
+    int wide = flag(argc, argv, "--wide") ? (classic ? 32 : 1) : classic ? 16 : in_project && proj.asym;
     unsigned seed = (unsigned)atoi(opt(argc, argv, "--seed", "0"));
     uint64_t rows[64];
     int rh, n, t;
@@ -863,11 +865,12 @@ static int cmd_playfield(int argc, char **argv, int in_project)
         const char *out = argc > 3 && argv[3][0] != '-' ? argv[3] : "playfield.png";
         static unsigned char rgb[160 * 192 * 3], big[320 * 192 * 3];
         const unsigned char bg[3] = { 20, 24, 60 }, fg[3] = { 120, 200, 120 };
-        pft_render(rows, n, rh, wide, 1, rgb, 192, bg, fg);
+        if (wide == 32) for (int i = 0; i < n; i++) rows[i] <<= 4;
+        pft_render(rows, n, rh, wide && wide != 16, 1, rgb, 192, bg, fg);
         for (int y = 0; y < 192; y++)               /* wide pixels, like the TV */
             for (int x = 0; x < 320; x++) memcpy(big + 3 * (y * 320 + x), rgb + 3 * (y * 160 + x / 2), 3);
         if (write_png(out, big, 320, 192)) return fail("cannot write %s", out);
-        printf("%s: %s, %d rows of %d lines, %d columns\n", out, argv[2], n, rh, wide ? 40 : 16);
+        printf("%s: %s, %d rows of %d lines, %d columns\n", out, argv[2], n, rh, wide >= 16 ? wide : wide ? 40 : 16);
         return 0;
     }
     if (!strcmp(sub, "new")) {

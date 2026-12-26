@@ -97,7 +97,7 @@ static int import_sprite_png(asset *a, const char *path, char *err, size_t n)
 
 static int import_pf_png(asset *a, const char *path, char *err, size_t n)
 {
-    return import_png_playfield(path, a->name, a->row_height, a->pf_w == 40, a->path, err, n);
+    return import_png_playfield(path, a->name, a->row_height, a->pf_w == 16 ? 0 : a->pf_w == 32 ? 32 : 1, a->path, err, n);
 }
 
 static int import_logo_png(asset *a, const char *path, char *err, size_t n)
@@ -286,13 +286,24 @@ static void edit_playfield_classic(asset *a)
         mu_label(ui, lbl);
         if (mu_button(ui, "Make it 22 rows")) fit_rows(a);
     }
-    mu_layout_row(ui, 7, (int[]){ 60, 100, 60, 60, 60, 200, -1 }, 0);
+    int wide = a->pf_w == 32;
+    mu_layout_row(ui, 8, (int[]){ 60, 90, 50, 60, 60, 190, 110, -1 }, 0);
     mu_label(ui, "Margins");
     if (mu_button(ui, pf_margins[a->margin])) { a->margin = (a->margin + 1) % 3; a->dirty = 1; }
     if (mu_button(ui, "Up")) { memmove(a->pf, a->pf + 1, (size_t)(a->rows - 1) * sizeof a->pf[0]); a->pf[a->rows - 1] = 0; a->dirty = 1; }
     if (mu_button(ui, "Down")) { memmove(a->pf + 1, a->pf, (size_t)(a->rows - 1) * sizeof a->pf[0]); a->pf[0] = 0; a->dirty = 1; }
     if (mu_button(ui, "Clear")) { memset(a->pf, 0, sizeof a->pf); a->dirty = 1; }
     if (mu_button(ui, "All rows like the first")) { for (int r = 1; r < MAX_HEIGHT; r++) a->color[r] = a->color[0]; a->dirty = 1; }
+    if (mu_checkbox(ui, "32 columns", &wide)) {     /* the right half was the mirror of the left one */
+        for (int y = 0; y < a->rows; y++) {
+            uint64_t v = a->pf[y] & 0xFFFF, o = v << 16;
+            if (wide) { for (int c = 0; c < 16; c++) if (v >> c & 1) o |= (uint64_t)1 << (15 - c); }
+            else o = a->pf[y] >> 16 & 0xFFFF;
+            a->pf[y] = o;
+        }
+        a->pf_w = wide ? 32 : 16;
+        a->dirty = 1;
+    }
     static const char *const what[] = { "the sides go on with the first column", "a wall on each side", "nothing on the sides" };
     mu_label(ui, what[a->margin]);
     static char png[256];
@@ -307,7 +318,7 @@ static void edit_playfield_classic(asset *a)
     mu_label(ui, "Seed");
     num(&seed, 0, 9999, 1);
     if (mu_button(ui, "Apply")) {
-        int rh, n = pft_make(tpl, 0, (unsigned)seed, a->pf, &rh);
+        int rh, n = pft_make(tpl, wide ? 32 : 16, (unsigned)seed, a->pf, &rh);
         for (int y = n; y < MAX_PF_ROWS; y++) a->pf[y] = 0;
         a->rows = n;
         a->row_height = rh;
@@ -316,10 +327,10 @@ static void edit_playfield_classic(asset *a)
     }
     mu_label(ui, pft_get(tpl)->desc);
 
-    const int ch = 20, cw = 22;
-    mu_layout_row(ui, 3, (int[]){ 16 * cw + 6, 40, -1 }, a->rows * ch + 4);
+    const int ch = 20, cw = wide ? 16 : 22;
+    mu_layout_row(ui, 3, (int[]){ a->pf_w * cw + 6, 40, -1 }, a->rows * ch + 4);
     mu_layout_begin_column(ui);
-    grid(a, 16, a->rows, cw, ch, pf_get, pf_set, a->color);
+    grid(a, a->pf_w, a->rows, cw, ch, pf_get, pf_set, a->color);
     mu_layout_end_column(ui);
     mu_layout_begin_column(ui);
     for (int y = 0; y < a->rows && y < MAX_HEIGHT; y++) {
@@ -339,11 +350,13 @@ static void edit_playfield_classic(asset *a)
     int px = r.w / 40 > 12 ? 12 : r.w / 40, h = ch;
     mu_draw_rect(ui, mu_rect(r.x, r.y, px * 40, a->rows * h), mu_color(0, 0, 0, 255));
     for (int y = 0; y < a->rows && y < MAX_HEIGHT; y++) {
-        if (a->margin == 1 || (a->margin == 0 && pf_get(a, 0, y))) {
+        if (a->margin == 1 || (a->margin == 0 && pf_get(a, 0, y) && (!wide || pf_get(a, 31, y)))) {
             draw_atari_color(mu_rect(r.x, r.y + y * h, px * 4, h), a->color[y]);
             draw_atari_color(mu_rect(r.x + px * 36, r.y + y * h, px * 4, h), a->color[y]);
         }
-        for (int c = 0; c < 16; c++)
+        for (int c = 0; wide && c < 32; c++)
+            if (pf_get(a, c, y)) draw_atari_color(mu_rect(r.x + (4 + c) * px, r.y + y * h, px, h), a->color[y]);
+        for (int c = 0; !wide && c < 16; c++)
             if (pf_get(a, c, y)) {
                 draw_atari_color(mu_rect(r.x + (4 + c) * px, r.y + y * h, px, h), a->color[y]);
                 draw_atari_color(mu_rect(r.x + (35 - c) * px, r.y + y * h, px, h), a->color[y]);
@@ -387,7 +400,7 @@ void edit_text(asset *a)
 
 void edit_playfield(asset *a)
 {
-    if (project_classic(&project) && a->pf_w == 16) { edit_playfield_classic(a); return; }
+    if (project_classic(&project) && a->pf_w != 40) { edit_playfield_classic(a); return; }
     static int reflect = 1;
     int wide = a->pf_w == 40;
     mu_layout_row(ui, 9, (int[]){ 50, 90, 80, 90, 80, 115, 60, 60, 60 }, 0);

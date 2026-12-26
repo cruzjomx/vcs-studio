@@ -52,9 +52,9 @@ static int thumbnail(int i, int selected)
 /* One row of buttons, the selected one marked; returns 1 when it changes. */
 int choice(const char *const *names, int n, int w, int *sel)
 {
-    int ch = 0, widths[12] = { 0 };
-    for (int i = 0; i < n && i < 12; i++) widths[i] = w;
-    mu_layout_row(ui, n, widths, 0);
+    int ch = 0, widths[7];
+    for (int i = 0; i < 7; i++) widths[i] = w;
+    mu_layout_row(ui, n < 7 ? n : 7, widths, 0);            /* seven per row */
     for (int i = 0; i < n; i++) {
         mu_push_id(ui, &names[i], sizeof names[i]);
         if (i == *sel) {
@@ -68,13 +68,13 @@ int choice(const char *const *names, int n, int w, int *sel)
     return ch;
 }
 
-/* Sprites of the given groups (bits); returns 1 when name changes. */
-int sprite_choice(const char *label, int groups, char *name, size_t n)
+/* Sprites of the given groups (bits) of up to max_rows, 0: any; returns 1 when name changes. */
+int sprite_choice(const char *label, int groups, int max_rows, char *name, size_t n)
 {
     int ch = 0, k = 0, widths[16];
     for (int i = 0; i < 16; i++) widths[i] = i ? 37 : 60;
     for (int i = 0; i < lib_sprites(); i++) {
-        if (!(groups >> lib_sprite_get(i)->group & 1)) continue;
+        if (!(groups >> lib_sprite_get(i)->group & 1) || (max_rows && lib_sprite_get(i)->height > max_rows)) continue;
         if (k % 15 == 0) {
             mu_layout_row(ui, 16, widths, 28);
             mu_label(ui, k ? "" : label);
@@ -139,10 +139,10 @@ void maker_page(void)
     mu_label(ui, maker_game_get(game)->desc);
 
     mu_label(ui, "2. Who is in it?");
-    stale |= sprite_choice("Hero", 1 << LIB_HERO, opts.hero, sizeof opts.hero);
-    if (maker_game_get(game)->enemy) stale |= sprite_choice("Enemy", 1 << LIB_ENEMY, opts.enemy, sizeof opts.enemy);
+    stale |= sprite_choice("Hero", 1 << LIB_HERO, 0, opts.hero, sizeof opts.hero);
+    if (maker_game_get(game)->enemy) stale |= sprite_choice("Enemy", 1 << LIB_ENEMY, 0, opts.enemy, sizeof opts.enemy);
     if (maker_game_get(game)->item)
-        stale |= sprite_choice(!strcmp(maker_game_get(game)->name, "crossing") ? "Home" : "Item", 1 << LIB_ITEM | 1 << LIB_OTHER, opts.item, sizeof opts.item);
+        stale |= sprite_choice(!strcmp(maker_game_get(game)->name, "crossing") ? "Home" : "Item", 1 << LIB_ITEM | 1 << LIB_OTHER, 0, opts.item, sizeof opts.item);
 
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "3. How does it look and sound?");

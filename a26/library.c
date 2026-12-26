@@ -46,6 +46,11 @@ static const lib_sprite sprites[] = {
     { "basket", LIB_HERO, 7, 1,
       "X......X" "XXXXXXXX" "X.X.X.XX" "XX.X.X.X" "X.X.X.XX" ".XXXXXX." ".XXXXXX.", { 0x2A, 0x24 } },
 
+    { "racer", LIB_HERO, 8, 1,
+      "XX..XX.." "X...XX.." "XXXXXXX." "XX..XXXX" "XX..XXXX" "XXXXXXX." "X...XX.." "XX..XX..", { 0x46, 0x42 } },
+
+    { "sedan", LIB_ENEMY, 8, 1,
+      ".X....X." "XXXXXXXX" "XX..X.XX" "XX.XX.XX" "XX.XX.XX" "XX..X.XX" "XXXXXXXX" ".X....X.", { 0x9A, 0x96 } },
     { "ghost", LIB_ENEMY, 8, 2,
       "..XXXX.." ".XXXXXX." "XX.XX.XX" "XXXXXXXX" "XXXXXXXX" "XXXXXXXX" "XX.XX.XX" "X..X..X."
       "..XXXX.." ".XXXXXX." "X.XX.XXX" "XXXXXXXX" "XXXXXXXX" "XXXXXXXX" "XX.XX.XX" ".X..X..X", { 0x48, 0x46 } },

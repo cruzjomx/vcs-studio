@@ -615,6 +615,14 @@ static void classic_settings(a26_project *e)
     cycle_str("TV standard", e->standard, sizeof e->standard, stds);
     mu_label(ui, strcmp(e->standard, "PAL") ? "262 lines, 60 Hz (America, Japan)" : "312 lines, 50 Hz (Europe)");
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    mu_label(ui, "Left port");
+    mu_layout_row(ui, 2, (int[]){ 240, 240 }, 0);
+    {
+        static const char *const left[] = { "joystick", "paddles", NULL };
+        cycle_str("Controllers", e->controllers, sizeof e->controllers, left);
+        mu_label(ui, "for paddle(0) and paddle(1) in the code");
+    }
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "Right port");
     mu_layout_row(ui, 2, (int[]){ 240, 240 }, 0);
     mu_checkbox(ui, "AtariVox / SaveKey", &e->avox);

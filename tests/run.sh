@@ -13,6 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 export A26_SDK="$ROOT/sdk" A26_TEMPLATES="$ROOT/templates"
 
 cc -O2 -I"$ROOT/emu" "$ROOT/tests/emu_test.c" "$ROOT/emu/libemu.a" -lunicorn -lm -o "$TMP/emu_test"
+cc -O2 -I"$ROOT/emu" "$ROOT/tests/quest_test.c" "$ROOT/emu/libemu.a" -lunicorn -lm -o "$TMP/quest_test"
 
 # cartridges without an ARM
 export A26 TMP ROOT

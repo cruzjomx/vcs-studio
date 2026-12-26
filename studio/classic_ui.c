@@ -208,9 +208,10 @@ void classic_page(void)
     mu_label(ui, g->desc);
 
     mu_label(ui, "3. Who is in it?");
-    stale |= sprite_choice(!strcmp(g->name, "bricks") ? "Bat" : "Hero", !strcmp(g->name, "bricks") ? 1 << LIB_BAT | 1 << LIB_HERO : !strcmp(g->name, "duel") ? 1 << LIB_HERO | 1 << LIB_BAT : 1 << LIB_HERO, opts.hero, sizeof opts.hero);
-    if (g->enemy) stale |= sprite_choice(!strcmp(g->name, "duel") ? "Rival" : "Enemy", !strcmp(g->name, "duel") ? 1 << LIB_HERO | 1 << LIB_BAT : 1 << LIB_ENEMY, opts.enemy, sizeof opts.enemy);
-    if (g->item) stale |= sprite_choice("Item", 1 << LIB_ITEM, opts.item, sizeof opts.item);
+    int bats = g->paddles ? 1 << LIB_BAT : 0;               /* the games with a ball */
+    stale |= sprite_choice(!strcmp(g->name, "bricks") ? "Bat" : "Hero", 1 << LIB_HERO | bats, g->max_rows, opts.hero, sizeof opts.hero);
+    if (g->enemy) stale |= sprite_choice(!strcmp(g->name, "duel") ? "Rival" : "Enemy", bats ? 1 << LIB_HERO | bats : 1 << LIB_ENEMY, g->max_rows, opts.enemy, sizeof opts.enemy);
+    if (g->item) stale |= sprite_choice(!strcmp(g->name, "race") ? "Beside" : "Item", 1 << LIB_ITEM | (g->max_rows == 10 || !strcmp(g->name, "quest") ? 1 << LIB_OTHER : 0), g->max_rows, opts.item, sizeof opts.item);
 
     int n = 0;
     while (maker_colors[n]) n++;
@@ -228,6 +229,19 @@ void classic_page(void)
         int arena = opts.levels - 1;
         if (choice(arenas, 3, 92, &arena)) { opts.levels = arena + 1; stale = 1; }
         stale |= choice(maker_difficulties, 3, 92, &opts.difficulty);
+        if (!strcmp(g->name, "quest")) {
+            int map = (int)opts.seed;
+            mu_layout_row(ui, 3, (int[]){ 60, 90, 300 }, 0);
+            mu_label(ui, "Map");
+            char lbl[24];
+            snprintf(lbl, sizeof lbl, "%d", map);
+            mu_label(ui, lbl);
+            if (mu_button(ui, "Another map")) { opts.seed = opts.seed % 999 + 1; stale = 1; }
+        }
+        if (g->paddles) {
+            mu_layout_row(ui, 1, (int[]){ 480 }, 0);
+            if (mu_checkbox(ui, "With paddles in place of the joystick", &opts.paddles)) stale = 1;
+        }
         if (strcmp(g->name, "duel")) {
             mu_layout_row(ui, 1, (int[]){ 480 }, 0);
             if (mu_checkbox(ui, "Keep the best score (AtariVox, SaveKey)", &opts.save)) stale = 1;
@@ -279,11 +293,12 @@ void classic_page(void)
         opts.difficulty = diff; opts.save = save;
         opts.colors = rand() % n;
         opts.levels = 1 + rand() % 3;
+        opts.seed = 1 + (unsigned)rand() % 999;
         char *dst[3] = { opts.hero, opts.enemy, opts.item };
         for (int k = 0; k < 3; k++) {
             int i;
             if (!dst[k][0] || !strcmp(dst[k], "paddle") || !strcmp(dst[k], "bat-wide")) continue;
-            do i = rand() % lib_sprites(); while (lib_sprite_get(i)->group != k);
+            do i = rand() % lib_sprites(); while (lib_sprite_get(i)->group != k || (classic_game_get(game)->max_rows && lib_sprite_get(i)->height > classic_game_get(game)->max_rows));
             snprintf(dst[k], sizeof opts.hero, "%s", lib_sprite_get(i)->name);
         }
         stale = 1;

@@ -17,6 +17,8 @@ typedef struct {
     int min_kb;                         /* smallest cartridge */
     int superchip;                      /* it needs one */
     int makes;                          /* 1: a complete game; 0: a start for code */
+    int paddles;                        /* 1: it can be played with paddles too */
+    int max_rows;                       /* height of its sprites; 0: any */
 } classic_game;
 
 int classic_games(void);

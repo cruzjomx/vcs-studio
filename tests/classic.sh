@@ -15,8 +15,8 @@ fails() { echo "classic: $1"; exit 1; }
 for cart in 4k 8k 16k 32k; do
     for sc in "" --superchip; do
         [ "$cart$sc" = 4k--superchip ] && continue
-        for g in blank catch shooter duel climber maze bricks; do
-            case $g in climber|maze) [ $cart = 4k ] && continue;; bricks) [ $cart = 4k ] && continue;; esac
+        for g in blank catch shooter duel climber maze bricks race dots quest; do
+            case $g in climber|maze|bricks|dots|quest) [ $cart = 4k ] && continue;; esac
             rm -rf g
             "$A26" make g --cart $cart $sc --game $g --difficulty hard --music tension > make.log 2>&1 || { cat make.log; fails "$g $cart $sc"; }
             test "$(wc -c < g/build/g.bin)" -eq $((${cart%k} * 1024)) || fails "size of $g $cart"
@@ -24,7 +24,7 @@ for cart in 4k 8k 16k 32k; do
         done
     done
 done
-for g in catch shooter duel climber maze bricks; do
+for g in catch shooter duel climber maze bricks race dots quest; do
     for a in 1 2 3; do
         rm -rf p
         "$A26" make p --cart 8k --superchip --game $g --arena $a --colors lava --save-scores --pal > /dev/null
@@ -32,7 +32,26 @@ for g in catch shooter duel climber maze bricks; do
         grep -q "312..312" check.log
     done
 done
+# with paddles: the bat follows the knob, and its button starts the game
+for g in "bricks 8k --superchip" "duel 4k"; do
+    set -- $g
+    rm -rf p
+    "$A26" make p --game $1 --cart $2 $3 --paddles > /dev/null
+    grep -q 'controllers = "paddles"' p/project.toml
+    (cd p && "$A26" check --frames 300 > ../check.log) || { cat check.log; fails "$1 with paddles"; }
+done
+"$A26" make q --game maze --cart 8k --paddles 2>&1 | grep -q "duel and bricks"
+"$A26" make q --game dots --cart 8k --hero knight 2>&1 | grep -q "up to 8"
+# maps of quest, played to the treasure
+for s in 1 2 3 4 5 6; do
+    rm -rf p; "$A26" make p --game quest --cart 8k --arena $((s % 3 + 1)) --seed $s > /dev/null
+    sed -i 's/^#define ENEMY_SPEED .*/#define ENEMY_SPEED 0/' p/src/options.h
+    (cd p && "$A26" build > /dev/null)
+    "$TMP/quest_test" p > quest.log || { cat quest.log; fails "quest: map $s"; }
+done
 echo "classic: games in 4K, 8K, 16K and 32K: ok"
+
+rm -rf g; "$A26" make g --cart 8k --game bricks > /dev/null      # its level.json, below
 
 # everything on the screen at once, anywhere: the data changes size, so the
 # loops of the kernel fall in different places of the pages

@@ -97,12 +97,14 @@ static void maze(int gw, int cw, int ch, int ox)
     }
 }
 
-int pft_make(int t, int wide, unsigned seed, uint64_t *rows, int *row_height)
+static int draw(int t, int wide, unsigned seed, uint64_t *rows, int *row_height)
 {
     const pft_info *in = pft_get(t);
     if (!in) return -1;
-    W = wide ? 40 : 16;
     H = in->rows;
+    if (wide >= 16 && !strcmp(in->name, "maze")) H = 21;    /* the 22 rows of Classic: twice as thick */
+    if (wide == 16) wide = 0;
+    W = wide ? 40 : 16;
     rng = seed ? seed : 2600;
     memset(g, 0, sizeof g);
     int sym = !wide, last = W - 1;          /* sym: last column meets the mirror */
@@ -134,7 +136,8 @@ int pft_make(int t, int wide, unsigned seed, uint64_t *rows, int *row_height)
             for (int y = H - 6; y <= H - 4; y++) set(last, y, 0);
         }
     } else if (!strcmp(n, "maze")) {
-        maze(sym ? 17 : 37, 3, 3, wide ? 1 : 0);   /* 40 columns: cols 1-37, centered */
+        maze(sym ? 17 : wide == 32 ? 29 : 37, 3, 3, wide == 32 ? 5 : wide ? 1 : 0);   /* 40 columns: cols 1-37, centered */
+        if (wide == 32) { vline(4, 0, H - 1); vline(34, 0, H - 1); vline(35, 0, H - 1); }
     } else if (!strcmp(n, "platforms")) {
         hline(H - 1, 0, last);
         for (int y = H - 4, k = 0; y > 2; y -= 3, k++) {
@@ -199,17 +202,26 @@ int pft_make(int t, int wide, unsigned seed, uint64_t *rows, int *row_height)
         for (int x = 0; x < W; x++) v = v << 1 | g[y][x];
         rows[y] = v;
     }
-    *row_height = in->row_height;
+    *row_height = H == in->rows ? in->row_height : 8;
     return H;
+}
+
+int pft_make(int t, int wide, unsigned seed, uint64_t *rows, int *row_height)
+{
+    int n = draw(t, wide, seed, rows, row_height);
+    /* 32 columns: what is between the margins of the 40, with the side walls */
+    if (wide == 32) for (int y = 0; y < n; y++)
+        rows[y] = (rows[y] >> 4 & 0xFFFFFFFFu) | (rows[y] >> 38 & 1) << 31 | (rows[y] >> 1 & 1);
+    return n;
 }
 
 int pft_write_json(const char *path, const char *name, int wide, const uint64_t *rows, int nrows, int row_height)
 {
     FILE *f = fopen(path, "w");
-    int w = wide ? 40 : 16;
+    int w = wide >= 16 ? wide : wide ? 40 : 16;
     if (!f) return -1;
     fprintf(f, "{\n  \"type\": \"playfield\",\n  \"name\": \"%s\",\n", name);
-    if (wide) fprintf(f, "  \"width\": 40,\n");
+    if (w != 16) fprintf(f, "  \"width\": %d,\n", w);
     fprintf(f, "  \"row_height\": %d,\n  \"rows\": [\n", row_height);
     for (int y = 0; y < nrows; y++) {
         char s[41];

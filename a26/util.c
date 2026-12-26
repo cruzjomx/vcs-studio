@@ -293,10 +293,11 @@ int project_save(const char *path, const a26_project *p)
             "[video]\n# NTSC (262 lines), PAL or PAL60\nstandard = \"%s\"\n\n"
             "[cartridge]\n# 4k, 8k (F8), 16k (F6) or 32k (F4)\ntype = \"%s\"\n"
             "# 128 more bytes of RAM, from 8k up\nsuperchip = %s\n\n"
+            "[input]\n# joystick or paddles (left port), for the emulators\ncontrollers = \"%s\"\n\n"
             "[atarivox]\n# phrases and the best score, on the right port\nenabled = %s\n"
             "# first EEPROM byte of this game; use the range allocated to it\nsave_base = 0x%04X\n",
             p->name, p->version, p->standard, p->cart, p->superchip ? "true" : "false",
-            p->avox ? "true" : "false", p->save_base);
+            strcmp(p->controllers, "paddles") ? "joystick" : "paddles", p->avox ? "true" : "false", p->save_base);
         fclose(f);
         return 0;
     }

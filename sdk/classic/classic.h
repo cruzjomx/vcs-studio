@@ -177,7 +177,7 @@ unsigned char lane_at(unsigned char y)
 #ifdef CL_PADDLES
 /** Where paddle p (0 or 1, both in the left port) points: 0 at the left end
  *  to 174 at the right end. Naming it in the game makes the picture read the
- *  paddles; paddle(1) reads both. */
+ *  paddles; paddle(1) reads both. Their buttons are also fire(0) and fire(1). */
 #define paddle(p) paddle_pos[p]
 /** The button of paddle p is down. */
 #define paddle_fire(p) (!(*SWCHA & (0x80 >> p)))

@@ -114,10 +114,17 @@ int asset_load(asset *a, const char *path)
             a->color[r] = (uint8_t)(json_as_int(c, solid) & 0xFE);
         }
         a->nusiz = json_int(j, "nusiz", 0);
+        const jval *in = json_get(j, "playfields");         /* Classic, drawings in several banks: kept as it is */
+        a->only[0] = 0;
+        for (int i = 0; in && in->type == J_ARR && i < in->n; i++) {
+            size_t at = strlen(a->only);
+            snprintf(a->only + at, sizeof a->only - at, "%s\"%s\"", at ? ", " : "", in->kids[i].str ? in->kids[i].str : "");
+        }
     } else if (k == A_PLAYFIELD) {
         const jval *rows = json_get(j, "rows");
         a->rows = 0;
-        a->pf_w = json_int(j, "width", 16) == 40 ? 40 : 16;
+        a->pf_w = json_int(j, "width", 16);
+        if (a->pf_w != 40 && a->pf_w != 32) a->pf_w = 16;
         for (int r = 0; rows && r < rows->n && r < MAX_PF_ROWS; r++, a->rows++) a->pf[r] = bits_of(rows->kids[r].str, a->pf_w);
         a->row_height = json_int(j, "row_height", 8);
         /* Classic: a color per row and the margins */
@@ -280,6 +287,7 @@ int asset_save(asset *a)
     if (!f) { set_status("cannot write %s", a->path); return -1; }
     fprintf(f, "{\n  \"type\": \"%s\",\n  \"name\": \"%s\",\n", kind_name[a->kind], a->name);
     if (a->kind == A_SPRITE) {
+        if (a->only[0]) fprintf(f, "  \"playfields\": [%s],\n", a->only);
         fprintf(f, "  \"nusiz\": %d,\n  \"frames\": [\n", a->nusiz);
         for (int fr = 0; fr < a->frames; fr++) {
             fprintf(f, "    [");
@@ -295,7 +303,7 @@ int asset_save(asset *a)
         for (int r = 0; r < a->height; r++) fprintf(f, "%s\"0x%02X\"", r ? ", " : "", a->color[r]);
         fprintf(f, "]\n");
     } else if (a->kind == A_PLAYFIELD) {
-        if (a->pf_w == 40) fprintf(f, "  \"width\": 40,\n");
+        if (a->pf_w != 16) fprintf(f, "  \"width\": %d,\n", a->pf_w);
         fprintf(f, "  \"row_height\": %d,\n", a->row_height);
         if (project_classic(&project)) {
             int one = 1;
