@@ -71,9 +71,19 @@ buttons), `on_vblank()`, `cl_draw` (picture, sound, the next score),
 sounds. Naming that bank is also what gives the cartridge its size, because
 cc2600 makes it as big as the highest bank in use.
 
+**Drawings in several banks.** The marks `;@defs`, `;@art` and `;@main` cut the
+kernel file in three: constants, the part that draws and needs the drawings
+beside it, and the rest. When the last bank overflows, a26 writes
+`build/classic_art_1.asm`, `_2`... for the banks before it: a copy of the `art`
+part with other names for its labels, tables for all the drawings and the data of
+its share of the playfields. `cl_draw_()`, `pf_hit()` and `pf_copy()` are then
+written in `build/main.c`, and go to the bank that has the playfield of the
+moment; `cl_after` (sound, score) runs in the last one.
+
 **Only what is used.** a26 looks for the calls in `src/` and defines `CL_MUSIC`,
-`CL_SFX`, `CL_TEXT`, `CL_PF_RAM`, `CL_AVOX` and `CL_SAVE`; code, tables and
-variables of the rest are not assembled.
+`CL_SFX`, `CL_TEXT`, `CL_PF_RAM`, `CL_AVOX`, `CL_SAVE`, `CL_PADDLES`, `CL_LANES`
+and `CL_WIDE`; code, tables and variables of the rest are not assembled. The last
+two choose one of the other two pictures of the kernel.
 
 ---
 (c) 2026 JCV Games

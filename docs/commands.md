@@ -13,7 +13,7 @@ A complete game without code, up to the `.bin` ([no code](no-code.md)).
 
 | Option | Values | Without it |
 |---|---|---|
-| `--game g` | maze, invaders, platform, catch, hunt, survive, river, climb, duel, crossing | maze |
+| `--game g` | maze, invaders, platform, catch, hunt, survive, river, climb, duel, crossing, pong, bricks, race, run, flight | maze |
 | `--hero s`, `--enemy s`, `--item s` | a sprite of the library (`a26 library list`) | the ones of that game |
 | `--levels n` | 1 to 5 | 3 |
 | `--difficulty d` | easy, normal, hard | normal |
@@ -21,7 +21,8 @@ A complete game without code, up to the `.bin` ([no code](no-code.md)).
 | `--music s` | a song of the library, or `none` | the one of that game |
 | `--title TEXT` | up to six letters and digits | the name of the game kind |
 | `--seed n` | any number: other mazes, other positions | 1 |
-| `--two-players` | one or two players together | one |
+| `--two-players` | one or two players together; in pong, a friend in place of the computer | one |
+| `--paddles` | paddles in place of the joystick, in pong and bricks | joystick |
 | `--save-scores` | five best scores, with initials | no |
 | `--pal` | a game for PAL | NTSC |
 | `--out f.bin` | also writes the cartridge there | only `build/` |
@@ -32,7 +33,9 @@ For a cartridge without an ARM ([Classic](classic.md)):
 |---|---|---|
 | `--cart c` | 4k, 8k, 16k, 32k (or cdfj) | cdfj |
 | `--superchip` | 128 more bytes of RAM, from 8k up | no |
-| `--game g` | catch, shooter, duel, climber, maze, bricks | catch |
+| `--game g` | catch, shooter, duel, climber, maze, bricks, race, dots, quest | catch |
+| `--paddles` | paddles, in duel and bricks | joystick |
+| `--seed n` | another map, in quest | 1 |
 | `--arena n` | 1, 2 or 3 | 1 |
 
 `--hero`, `--enemy`, `--item`, `--difficulty`, `--colors`, `--music`, `--title`,
@@ -47,7 +50,7 @@ A project from an example.
 | `--template t` | blank (the default), collect, shooter, platformer, rad, pong, breakout, racer |
 | `--pal` | for PAL |
 | `--no-avox` | without speech and EEPROM |
-| `--cart c`, `--superchip` | a Classic project. Its templates: blank (the default), catch, shooter, duel, climber, maze, bricks |
+| `--cart c`, `--superchip` | a Classic project. Its templates: blank (the default), catch, shooter, duel, climber, maze, bricks, race, dots, quest |
 
 ### a26 library
 
@@ -60,14 +63,14 @@ gives it another name and `--force` replaces a file that exists.
 `a26 playfield list` shows the ready-made playfields and
 `a26 playfield preview <t> [f.png]` draws one. `a26 playfield new <name> --from <t>`
 (P) adds it to the project; `--seed n` changes the random ones, `--wide` makes it 40
-columns, `--force` replaces a file that exists. See [playfields](playfields.md).
+columns (32 in Classic), `--force` replaces a file that exists. See [playfields](playfields.md).
 
 ### a26 import (P)
 
 | Command | Reads | Options |
 |---|---|---|
 | `a26 import sprite f.png` | a strip of frames | `--frame-width n` when a frame is not 8 pixels wide |
-| `a26 import playfield f.png` | 16 cells per row | `--row-height n` lines per row (8), `--wide` for 40 |
+| `a26 import playfield f.png` | 16 cells per row | `--row-height n` lines per row (8), `--wide` for 40 (32 in Classic) |
 | `a26 import logo f.png` | 48 pixels wide | |
 | `a26 import song f.mid` | a MIDI file | `--melody ch`, `--bass ch`: channels, when the choice is not right |
 

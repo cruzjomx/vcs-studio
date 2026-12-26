@@ -33,7 +33,7 @@ static const maker_game games[] = {
     { "pong", "Pong", "One ball and two bats: play the computer or a friend", "paddle", "paddle", NULL, "", 1, 1 },
     { "bricks", "Bricks", "Break the wall, brick by brick; each level has another one", "bat-wide", NULL, NULL, "", 1, 1 },
     { "race", "Race", "An endless road: hold on among the traffic until the time runs out", "car", "taxi", NULL, "tension", 0, 0 },
-    { "run", "Run", "Run and jump to the right over pits and guards, up to eight screens", "runner", "slime", "coin", "adventure", 0, 0 },
+    { "run", "Run", "Run and jump to the right over pits and guards, up to seven screens", "runner", "slime", "coin", "adventure", 0, 0 },
     { "flight", "Flight", "Fly along the cave, shoot what comes and get to the end", "bird", "bat", "star", "space", 0, 0 },
 };
 

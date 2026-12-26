@@ -6,8 +6,8 @@
  *   1. Sprites, 48-pixel text lines and missile/ball draws are taken in y
  *      order and packed into bands (alloc_items): two sprite slots per band,
  *      a text line per band, one missile or ball moved per band header.
- *      What does not fit is dropped for this frame with a priority that
- *      rotates every frame (flicker instead of loss). This is the Space
+ *      What does not fit sits out this frame, and comes first in the next
+ *      one (flicker instead of loss). This is the Space
  *      Hive display list made general: BAND, BAND3 and TEXT segments.
  *   2. layout() stretches the bands over the kernel lines.
  *   3. Sprites, playfield and missile enables are written into the
@@ -62,6 +62,10 @@ static int ntxt, tbytes;
 typedef struct { int16_t x, y, h; uint8_t obj, ok, prio; } mdraw_t;
 static mdraw_t md[A26_MAX_MISSILE_DRAWS];
 static int nmd;
+
+/* Frames since each sprite and each missile draw was left out: who waited last
+ * has the highest priority, so they take turns whatever their number is. */
+static uint8_t spr_ago[A26_MAX_SPRITES], md_ago[A26_MAX_MISSILE_DRAWS];
 
 enum { IT_SPRITE, IT_TEXT, IT_MISSILE };
 typedef struct { int16_t y; uint8_t kind, idx; } __attribute__((aligned(4))) item_t;     /* copied as a word */
@@ -345,7 +349,7 @@ int sprite_draw_gfx(const a26_gfx *g, int x, int y, int frame)
     s->g = g; s->x = (int16_t)x; s->y = (int16_t)y;
     s->frame = (uint8_t)(frame < g->frames ? frame : 0);
     s->nusiz = g->nusiz; s->refp = 0; s->solid = 0;
-    s->prio = (uint8_t)((nspr + a26_frame) & 0xFF);
+    s->prio = (uint8_t)~spr_ago[nspr];
     return nspr++;
 }
 
@@ -364,7 +368,7 @@ void missile_draw(int m, int x, int y, int h)
     d->y = (int16_t)y;
     d->h = (int16_t)h;
     d->ok = 0;
-    d->prio = (uint8_t)((nmd + a26_frame) & 0xFF);
+    d->prio = (uint8_t)~md_ago[nmd];
     nmd++;
 }
 
@@ -488,7 +492,7 @@ static void place_n(int x, int base, int nmax, uint8_t *coarse, uint8_t *hm)
  *            moved in the header of a band (one object per band, one more
  *            header line), either a new band or the current one when no
  *            earlier draw of that object is in it
- * Priorities rotate every frame, so what does not fit takes turns. */
+ * What was left out most recently has the highest priority: turns. */
 #define HEADER(b)  ((b)->text >= 0 ? 3 : (b)->mobj >= 0 ? 4 : 3)
 
 static int sprite_bottom(const sprite_t *s) { return s->y + s->g->height; }
@@ -600,6 +604,15 @@ static int alloc_items(void)
     return nb;
 }
 
+static void take_turns(int nb)
+{
+    uint8_t seen[A26_MAX_SPRITES] = { 0 };
+    for (int i = 0; i < nb; i++)
+        for (int k = 0; k < 2; k++) if (band[i].slot[k] >= 0) seen[band[i].slot[k]] = 1;
+    for (int i = 0; i < nspr; i++) spr_ago[i] = seen[i] ? (uint8_t)(spr_ago[i] < 250 ? spr_ago[i] + 1 : 250) : 0;
+    for (int i = 0; i < nmd; i++) md_ago[i] = md[i].ok ? (uint8_t)(md_ago[i] < 250 ? md_ago[i] + 1 : 250) : 0;
+}
+
 /* The copies of a player (NUSIZ) are also copies of its missile. Below a
  * sprite with copies, does a missile fly over lines [from, to)? Then the
  * band ends with the sprite and an empty one, with NUSIZ 0, goes on. */
@@ -674,7 +687,9 @@ __attribute__((optimize("O2"))) static void build_display(void)
     uint8_t *c0 = ram + DD_a26_col0, *c1 = ram + DD_a26_col1;
     uint8_t *p1 = ram + DD_a26_pf1, *p2 = ram + DD_a26_pf2;
     uint8_t *rec = ram + DD_a26_bands, *tx = ram + DD_a26_text48;
-    int nf = layout(alloc_items()), b, k, r, c = 0;
+    int nb = alloc_items(), nf, b, k, r, c = 0;
+    take_turns(nb);
+    nf = layout(nb);
     uint8_t pos[3] = { (uint8_t)vb_x[0], (uint8_t)vb_x[1], (uint8_t)vb_x[2] };
 
     mem_set32(g0, 0, A26_ROWS);

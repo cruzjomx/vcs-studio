@@ -18,8 +18,8 @@ cd mygame
 a26 play
 ```
 
-No C needed to begin: open VCS Studio, choose the kind of game, the hero and
-the enemies, and press *Make the game and play* ([no code](docs/no-code.md)).
+No C needed to begin: open VCS Studio, choose one of 24 kinds of games, the hero
+and the enemies, and press *Make the game and play* ([no code](docs/no-code.md)).
 
 ## Straight to a .bin, in one step
 
@@ -46,6 +46,7 @@ convert afterwards.
 ```
 a26 make caves --game maze --hero cat --enemy bat --out caves.bin       # CDFJ
 a26 make bricks --cart 8k --superchip --game bricks --out bricks.bin    # Classic
+a26 make sword --cart 8k --game quest --seed 7 --out sword.bin          # Classic
 ```
 
 And in the folder of a project that you already have:
@@ -82,13 +83,13 @@ game is made in the editor, without writing its logic.
 | Part | What it does |
 |---|---|
 | `a26` | One command for the whole workflow: `make`, `new`, `build`, `export`, `library`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `playfield`, `driver`, `kernel eject`, `voice`, `doctor`; plain-language hints for slow code and hardware limits |
-| `sdk/classic` | VCS Studio Classic: the kernel and the C library for cartridges without an ARM. Two players with a color per line, missiles, ball, playfield with a color per row, score or text, sound and music, AtariVox and SaveKey, banks and Superchip |
+| `sdk/classic` | VCS Studio Classic: the kernel and the C library for cartridges without an ARM. Two players with a color per line, or seven lanes of sprites, missiles, ball, playfield of 32 columns (mirrored or not) with a color per row, paddles, score or text, sound and music, AtariVox and SaveKey, Superchip, code and drawings in any bank |
 | `sdk/6507` | The 6507 kernel, compiled and assembled by [cc2600](https://github.com/cruzjomx/cc2600) (no external assembler): band kernel with per-band P0/P1 and missile/ball repositioning, 48-pixel text and logo lines, symmetric or asymmetric playfield, optional per-line colors, paddles and keyboard controller, TIA audio and CDFJ digital samples, AtariVox serial and SaveKey I2C |
-| `sdk/arm` | The runtime your game links with: a scene engine that plays whole games from scene assets (behaviors, roles, shots, score, lives, levels, two players, vertical scrolling, best scores), sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
-| `studio/` | VCS Studio, the graphical editor: start menu with the kinds of cartridge, examples, project settings, game maker (a complete game with a few clicks), library of ready-made sprites, sounds and songs, visual scene editor (drag and drop actors, behaviors, "when this, do that" rules), undo, sprites, playfields (16 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
+| `sdk/arm` | The runtime your game links with: a scene engine that plays whole games from scene assets (behaviors, roles, shots, score, lives, levels, two players, scrolling up, down and sideways, a ball that breaks bricks, best scores), sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
+| `studio/` | VCS Studio, the graphical editor: start menu with the kinds of cartridge, examples, project settings, game maker (a complete game with a few clicks), library of ready-made sprites, sounds and songs, visual scene editor (drag and drop actors, behaviors, "when this, do that" rules), undo, sprites, playfields (16, 32 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
 | `emu/` | Headless emulator (6507 + TIA + RIOT, F8/F6/F4 banks, Superchip and CDFJ, ARM on Unicorn, AtariVox and SaveKey model, paddles, keyboard controller, NTSC and PAL palettes) used by `check`, `profile`, `shot`, the tests and the player |
 | `player/` | `a26-player`: plays the game you just built in its own window, with sound, keyboard, game controllers and paddles; starts each new build by itself |
-| `templates/` | `rad` (scenes, no game logic), `collect`, `shooter`, `platformer`, `pong` (paddles), `breakout` (40-column playfield), `racer` (scrolling), `blank`; for Classic: `catch`, `shooter`, `duel`, `climber`, `maze`, `bricks`, `blank` |
+| `templates/` | `rad` (scenes, no game logic), `collect`, `shooter`, `platformer`, `pong` (paddles), `breakout` (40-column playfield), `racer` (scrolling), `blank`; for Classic: `catch`, `shooter`, `duel`, `climber`, `maze`, `bricks`, `race`, `dots`, `quest`, `blank` |
 | Drivers | the original CDFJ driver, or Open CDFJ installed with `a26 driver install` ([drivers](docs/drivers.md)) |
 | `docs/` | Complete guide, video tutorial, manual, asset formats, Space Hive case study, tutorials, hardware notes |
 

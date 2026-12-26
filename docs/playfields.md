@@ -36,7 +36,7 @@ a26 playfield new level --from rooms               # writes assets/level.json
 ```
 
 In a project with `playfield = "asymmetric"` the templates come out 40
-columns wide.
+columns wide. In Classic they have 22 rows, and `--wide` makes them 32 columns wide.
 
 ## Using a playfield
 

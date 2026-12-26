@@ -10,12 +10,12 @@ opens is the game maker (the plain cartridges have [another one](classic.md)):
 
 ![The game maker](img/game-maker.png)
 
-1. **What kind of game?** The ten kinds are below.
+1. **What kind of game?** The fifteen kinds are below.
 2. **Who is in it?** Click the hero, the enemy and the item.
 3. **How does it look and sound?** A set of colors and a song.
 4. **How long and how hard?** One to five levels; each level is harder than
    the one before. Tick *One or two players together* and *Keep the best
-   scores* if you want them.
+   scores* if you want them. The games with a ball have *With paddles* too.
 5. **Its name.**
 
 The picture on the right is the first level as it will be. *Another
@@ -25,7 +25,7 @@ everything.
 **Make the game and play** writes the game, builds it and starts it:
 arrows move, Space is fire (and jump), F1 is RESET.
 
-![The ten kinds of games](img/maker-games.png)
+![The fifteen kinds of games](img/maker-games.png)
 
 | Kind | How it is played | How a level is won |
 |---|---|---|
@@ -39,6 +39,11 @@ arrows move, Space is fire (and jump), F1 is RESET.
 | Climb | jump up a tower three screens high | touch the coin at the top |
 | Duel | two players, shoot where you look | the first to five hits |
 | Crossing | walk through the traffic | reach the house |
+| Pong | up and down; against the computer or a friend, paddles if you have them | the first to five points |
+| Bricks | keep the ball in play, with the joystick or a paddle | break the whole wall |
+| Race | an endless road full of cars | hold on until time runs out |
+| Run | run and jump to the right, over pits and guards, up to seven screens | touch the flag |
+| Flight | fly along a cave that scrolls, shoot | reach the end |
 
 ## 2. Change it
 
@@ -90,8 +95,10 @@ In the *Scene* part of the editor:
 - *Players*: `coop` (one or two together, chosen on the title screen) or
   `versus` (two, each with a score). A second hero appears; drag it to its
   place.
-- *Scrolls*: `up`, `down` or `follow`, for a playfield taller than the screen.
-  *Look at line* walks along the level.
+- *Scrolls*: `up`, `down` or `follow`, for a playfield taller than the screen,
+  and `right` or `follow_side` for several screens side by side. *Look at line*
+  (or *pixel*) walks along the level.
+- *Brick width*: the walls break when a ball hits them.
 - *Keep the best scores*: the table of the five best, with initials, in an
   AtariVox or SaveKey.
 
@@ -114,6 +121,7 @@ a26 make list                                       # kinds of games
 a26 make caves --game maze --hero cat --enemy bat --item star \
          --levels 4 --difficulty hard --colors lava --out caves.bin
 a26 make twins --game river --two-players --save-scores
+a26 make wall --game bricks --paddles
 a26 library list                                    # sprites, sounds, songs
 a26 export ~/caves.bin                              # inside a project
 ```

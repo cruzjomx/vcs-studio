@@ -11,7 +11,7 @@ A [Classic](classic.md) project uses the same files, with these differences:
 | Type | In Classic |
 |---|---|
 | sprite | each row is two lines of the TV. Each frame is a drawing: `SPR_BEE`, `SPR_BEE + 1`; also `SPR_BEE_FRAMES` and `SPR_BEE_HEIGHT`. `nusiz` is not used: `player_size()` |
-| playfield | 22 rows of 16 columns; another number of rows is stretched. More fields: see below. No 40 columns |
+| playfield | 22 rows of 16 columns, or of 32; another number of rows is stretched. More fields: see below. No 40 columns |
 | sfx, song, phrase | the same; the `envelope` of a song and the `wav` of a phrase are not used |
 | text | only here |
 | scene, logo | only in CDFJ |
@@ -36,6 +36,8 @@ A [Classic](classic.md) project uses the same files, with these differences:
 - `nusiz`: default NUSIZ (0 one copy, 1/2/4 two copies close/medium/wide,
   3/6 three copies close/medium, 5 double, 7 quad width).
 - `width`: width in pixels used by `collide()` helpers (default 8).
+- `playfields`: only Classic, and only for [drawings in several
+  banks](classic.md#drawings-in-several-banks): the ones where the sprite appears.
 
 Generates `SPR_BEE` and an entry in `a26_sprites[]`.
 
@@ -66,6 +68,8 @@ In a Classic project a playfield has colors and margins, and its name is
 - `row_colors`: a color per row, or `"color": "0x86"` for all of them.
 - `margin`: the 16 pixels of each side. `extend` (without it) goes on with the
   first column, `wall` is a wall, `empty` is nothing.
+- `width`: 16, and the right half is the mirror, or 32: see
+  [two different halves](classic.md#two-different-halves).
 
 ## text
 

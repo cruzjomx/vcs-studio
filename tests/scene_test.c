@@ -6,6 +6,9 @@
  *                                     (build it with a26 build --scene levelN)
  *   scene_test ball project frames    follows the ball with the bat; the ball
  *                                     has to stay in play and break bricks
+ *   scene_test turns project          the three sprites of pong are at the same
+ *                                     height: each one has to be seen in more
+ *                                     than half of the frames
  *
  * (c) 2026 JCV Games
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -115,9 +118,28 @@ static int ball(const char *dir, int frames)
     return turns < frames / 200;
 }
 
+static int turns(const char *dir)
+{
+    static const int left[2] = { 14, 138 };
+    int seen[2] = { 0, 0 };
+    load(dir);
+    for (int i = 0; i < 230; i++) {
+        a26emu_input(0xFF, i > 30 && i < 34, 0, 0x0B);
+        a26emu_frame();
+        for (int k = 0; k < 2 && i >= 110; k++) {
+            int on = 0;
+            for (int y = 60; y < 230; y++) for (int x = left[k]; x < left[k] + 8; x++) on |= a26emu_framebuffer()[y * 160 + x] == 0x0E;
+            seen[k] += on;
+        }
+    }
+    printf("%s: the bats are in %d and %d of 120 pictures\n", dir, seen[0], seen[1]);
+    return seen[0] < 60 || seen[1] < 60;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 4 && !strcmp(argv[1], "run")) return run(argv[2], atoi(argv[3]));
     if (argc == 4 && !strcmp(argv[1], "ball")) return ball(argv[2], atoi(argv[3]));
+    if (argc == 3 && !strcmp(argv[1], "turns")) return turns(argv[2]);
     return 2;
 }

@@ -24,7 +24,7 @@ New to the SDK? [Make a game without code](no-code.md) or follow the
 See the README for the package list. `a26 doctor` prints what it found:
 
 ```
-VCS Studio 3.0.0 (c) 2026 JCV Games
+VCS Studio 3.1.0 (c) 2026 JCV Games
   SDK      /usr/local/share/vcs-studio/sdk
   headers  /usr/local/share/vcs-studio/cc2600/headers
   cc2600             ok       C compiler and assembler for the 6507 (cruzjomx fork, 0.5 or later)
@@ -178,14 +178,14 @@ write ends:
 | `missiles` | + ENAM0 38, ENAM1 43, ENABL 48 | 61 |
 | `line_colors` | COLUBK 23 (before PF1), COLUPF 43 | +10 |
 | paddles | + `LDA INPT0 / STA DSWRITE` per paddle | +7 each |
-| `asymmetric` | GRP0 8, GRP1 13, COLUP0 18, PF0 23, PF1 28, COLUP1 33, PF2 38, PF0 43, PF1 48, PF2 53 | 66 |
+| `asymmetric` | GRP0 8, GRP1 13, PF0 18, PF1 23, COLUP0 28, COLUP1 33, PF2 38, PF0 43, PF1 48, PF2 53 | 66 |
 
 `a26 build` drops what does not fit in 76 cycles and says so: the
 asymmetric playfield turns missiles and line colors off and reads one paddle; with
 missiles and line colors there are no paddles; with missiles, one paddle.
 The pixel each late write reaches: COLUPF from pixel 61 (the playfield left
 of it keeps the previous line's color), COLUP1 from pixel 16 (31 in the
-asymmetric kernel). Columns 0-1 of the asymmetric playfield, like PF0 of
+asymmetric kernel, where COLUP0 comes from pixel 16). Columns 0-1 of the asymmetric playfield, like PF0 of
 the symmetric one, sit under the HMOVE bar.
 
 Every band record is read at the start of a fresh line: the body loop ends
@@ -227,7 +227,7 @@ a new band 4 lines below the lowest sprite of the previous one; a text line
 in a band of its own; a missile or ball draw at a new x moves its object in
 the header of a band (one object per band, about 5 lines between draws of
 the same object at different x). A sprite with no free slot is dropped for
-one frame, with a priority that rotates every frame, so crowded rows
+one frame, and comes first in the next one, so crowded rows
 flicker evenly instead of losing objects. This is the Space Hive formation
 kernel, made general.
 
@@ -452,7 +452,7 @@ the asset editors (32 steps).
 | Sprites per band | 2 | a third one flickers |
 | Bands | 24 | |
 | Band spacing | 4 lines | lowest sprite of a band to the top of the next; 5 for a band that moves a missile |
-| Missile/ball draws | 8 per frame | one object moved per band; a draw with no band takes the place of a lower-priority one, rotating every frame |
+| Missile/ball draws | 8 per frame | one object moved per band; a draw with no band takes the place of the one that has been shown for longer |
 | 48-pixel text and logos | 3 bands, 336 bytes per frame | 4 extra lines each |
 | Paddle resolution | one step per body line | header lines are not sampled |
 | Digital speech | about 3 KB of ROM per second at 6 kHz | |

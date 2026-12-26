@@ -7,7 +7,7 @@ One line per decision, with the reason.
 - Three header lines per band (setup, P0, P1): the stream reads and NUSIZ/REFP writes do not fit after a body line, and moving RESP later than cycle 71 would push the next `WSYNC` past the line end.
 - HMOVE on every body line: hides the HMOVE comb on drawn lines; header lines keep it to leave the full coarse range for positioning.
 - Positions are computed on the ARM (coarse count and HM) with `n = (x - base + 6) * 4370 >> 16`: no division on either CPU.
-- Sprites over the per-band limit are dropped with a rotating priority (fair flicker), as in Space Hive v5.4.
+- Sprites over the per-band limit take turns (fair flicker), as in Space Hive v5.4.
 - Playfield columns are PF1/PF2 of the left half (16 columns); PF0 is per frame. PF0 per line does not fit before its display time in the body line.
 - Text uses a 3x5 font in the playfield: no extra kernel segment, at the cost of the right half repeating or mirroring the left.
 - Music on the TIA oscillators, effects on channel 1, registers written once per frame: Space Hive v5.2 found the CDFJ digital music hums while the ARM runs.
@@ -66,6 +66,16 @@ One line per decision, with the reason.
 - An object that is not being drawn takes the color of its missile instead of reading its color table: the read would fall outside of the table, and could switch banks.
 - The Classic game maker writes C, because there is no engine in 4K; the preview is the cartridge itself, built and played for two seconds.
 - Colors of new PAL projects are converted once, when the project is made: after that the files say what the TV will show.
+- Classic has three pictures and not one that can do everything: 32 columns, a new player 1 in each lane, or two players with a color per row each take the whole line. The build chooses by what the game names, so nobody has to know that there are three.
+- In the lanes HMOVE is written in every line. It costs 8 black pixels on the left and gives a clean place to enter and leave the screen.
+- Drawings in several banks: the kernel has to be in the bank of what it draws, so each of those banks gets a copy of it, with other names for its labels. The build makes the first try with one bank and shares the playfields only when they do not fit; the estimate of the room can fall short, and then it tries again with less in each bank.
+- The maps of quest are made by the game maker and not by the game: they are tables that can be edited, and the tests can solve them. The gates are only at the sides of a room because one ball closes them.
+- A level that scrolls sideways is a list of ordinary playfields. The editor, the templates and the import work as they were, and 64 bits are enough for a row.
+- The camera moves sideways four pixels at a time with everything on it. Moving the sprites one by one over a playfield that jumps four looks worse than all of them jumping together.
+- `solid()` reads the map and not the display data in levels that scroll sideways: it knows what is outside of the screen, and takes half the time.
+- In the 40-column kernel PF1 is written before COLUP0. It has to be there before pixel 16; writing it on cycle 28 left the fifth column with the value of the right half.
+- The parts of the scene engine that a project does not use are left out at compile time (`A26_VSCROLL`, `A26_SIDE`, `A26_BALL`): each one takes 1 to 2 KB of the 32.
+- Which sprite sits out when a band has more than two: the one that has been on the screen for longer. A priority that rotated with the frame number kept the order between neighbors for 256 frames, and the first of three was not seen until it wrapped.
 
 ---
 (c) 2026 JCV Games

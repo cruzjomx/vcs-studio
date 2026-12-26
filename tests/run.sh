@@ -150,6 +150,7 @@ for o in "pong" "bricks" "pong --paddles --two-players" "bricks --paddles" "bric
     rm -rf "$TMP/play"
     (cd "$TMP" && "$A26" make play --game "$g" "$@" > /dev/null && cd play && "$A26" check --frames 400 > ../mk.log) || { cat "$TMP/mk.log"; exit 1; }
     case "$o" in pong|bricks) "$TMP/scene_test" ball "$TMP/play" 6000;; esac
+    case "$o" in pong) "$TMP/scene_test" turns "$TMP/play";; esac
 done
 for s in 1 2 3; do
     rm -rf "$TMP/play"

@@ -60,11 +60,11 @@ you how much of it your game uses.
 ### The package (Debian, Ubuntu, Linux Mint)
 
 1. Open the [releases page](https://github.com/cruzjomx/vcs-studio/releases)
-   and download `vcs-studio_3.0.0_amd64.deb`.
+   and download `vcs-studio_3.1.0_amd64.deb`.
 2. Open a terminal in the folder where it was saved and type:
 
    ```
-   sudo apt install ./vcs-studio_3.0.0_amd64.deb
+   sudo apt install ./vcs-studio_3.1.0_amd64.deb
    ```
 
    The `./` matters: it tells `apt` that this is a file. `apt` also installs
@@ -133,9 +133,9 @@ Press **CDFJ**. The page that opens is the **game maker**.
 
 Go down the page; the picture on the right changes with every choice.
 
-**1. What kind of game?** There are ten:
+**1. What kind of game?** There are fifteen:
 
-![The ten kinds of games](img/maker-games.png)
+![The fifteen kinds of games](img/maker-games.png)
 
 | Kind | You | You win a level by |
 |---|---|---|
@@ -149,6 +149,11 @@ Go down the page; the picture on the right changes with every choice.
 | Climb | jump up a tower three screens high | touching the coin at the top |
 | Duel | shoot the other player | five hits (two people needed) |
 | Crossing | walk through the traffic | reaching the house |
+| Pong | move a bat up and down | five points before the computer, or a friend |
+| Bricks | keep the ball in play | breaking the whole wall |
+| Race | drive among the traffic | holding on until time runs out |
+| Run | run and jump to the right over pits and guards | touching the flag |
+| Flight | fly along a cave, and shoot | reaching the end |
 
 **2. Who is in it?** Click a hero, an enemy and an item.
 
@@ -156,7 +161,7 @@ Go down the page; the picture on the right changes with every choice.
 
 **4. How long and how hard?** One to five levels; each one is harder than the
 one before. Two boxes more: *One or two players together* and *Keep the best
-scores*.
+scores*. Pong and Bricks have a third one: *With paddles*.
 
 **5. Its name.** Letters, digits and `_`. The title is what the first screen
 of the game shows, up to six characters.
@@ -247,6 +252,9 @@ The things in a scene are called **actors**. The ways an actor can move:
 | random | wanders | ghosts |
 | fall | falls; with *Respawn* it starts again at the top | fruit, bombs |
 | march | in formation, down at the edges, faster and faster | invaders |
+| ball | bounces off walls and off the bats, which are the heroes | pong, bricks |
+| follow_ball | the computer: up and down after the ball | the rival of pong |
+| paddle_v | the paddle controller, up and down | a bat of pong |
 
 And what an actor can be:
 
@@ -308,8 +316,8 @@ roads. *Seed* changes the ones made at random.
 ![Playfield templates](img/playfield-templates.png)
 
 To draw left and right differently, choose *40 columns* and, in *Project
-settings*, the asymmetric playfield. It costs something: no missiles (so no
-shots), and short marks at the height of the sprites where the two halves
+settings*, the asymmetric playfield. It costs something: no missiles (the shots of
+a scene are small sprites then), and short marks at the height of the sprites where the two halves
 differ.
 
 ### Sounds and music
@@ -442,6 +450,24 @@ screen is a window that moves over it.
 *Scroll speed* is in lines per 16 frames: 16 is one line each frame, 8 half a
 line. Most games feel right between 6 and 12.
 
+### Sideways
+
+A level that goes to the right is made of several playfields side by side:
+
+1. In *Project settings* choose the asymmetric playfield, of 40 columns.
+2. Draw two or more playfields with *40 columns* and the same rows. The last
+   column of one touches the first column of the next.
+3. In the scene, press *Scrolls* until it says `follow_side` (the camera goes
+   with the hero) or `right` (it goes by itself), and choose the *Screens* from
+   left to right. *One screen more* adds one, up to eight.
+4. *Look at pixel*, under the picture, walks along the level.
+
+![A level of several screens](img/scene-side.png)
+
+With *Falling to the bottom costs a life* the holes of the ground are pits. The
+game goes on from the last ground before the hole. *Run* and *Flight*, of the
+game maker, are two games of this kind to look at.
+
 ### How it behaves
 
 - With `up` and `down` the hero travels with the screen. If a wall pushes it
@@ -453,8 +479,8 @@ line. Most games feel right between 6 and 12.
 - With two players and `follow`, the camera stays between both and neither can
   leave the screen.
 
-The scrolling is vertical. Sideways the playfield could only move four pixels
-at a time, which looks rough; the scenes do not do it.
+Up and down the picture moves line by line. Sideways it moves four pixels at a
+time, because that is how wide a block of the playfield is.
 
 ---
 
@@ -717,7 +743,7 @@ TV, in the voice of the recording, roughly. About 3 KB per second. The
 | `players "coop" needs an actor with the role "hero2"` | two players, but only one hero. *Library...*, a hero, and *Is: hero2* |
 | `scrolling needs a playfield` | choose one in *Playfield*, or *Scrolls: none* |
 | `"map" is 160 lines high and the arena 163: nothing to scroll` | add rows to the playfield |
-| `win "reach_end" is for scroll "up" or "down"` | use a *goal* actor, or another way to win |
+| `win "reach_end" is for scroll "up", "down" or "right"` | use a *goal* actor, or another way to win |
 | `playfield "x" has 40 columns but the project uses the symmetric playfield` | *Project settings*, playfield asymmetric; or draw it in 16 columns |
 | `CDFJ display data full` | too much for the 4 KB of the picture: fewer visible lines in *Project settings*, or turn off missiles or line colors |
 | `region ... overflowed` | the cartridge is full: fewer levels, songs or phrases |
@@ -731,7 +757,7 @@ TV, in the voice of the recording, roughly. About 3 KB per second. The
 | something flickers | three or more sprites on the same lines | separate them vertically; or a row 16, 32 or 64 pixels apart, which counts as one |
 | the hero goes through walls | *Stops at walls* is off, or the wall is *decor* | tick it; walls must be drawn in the playfield |
 | the hero cannot move | it starts inside a wall | drag it to a free place |
-| a shot does not appear | the project uses 40 columns, or its missiles are off | 16 columns, missiles on |
+| a shot of `missile_draw()` does not appear | the project uses 40 columns, or its missiles are off | 16 columns, missiles on; or `sprite_draw()`, as scenes do |
 | three shots instead of one | a shot at the height of a row of copies is copied too; the console does that | it lasts a few lines |
 | short marks at the height of the sprites, with 40 columns | the console has no time to change both halves on the lines where a sprite begins | make both halves equal there, or use 16 columns |
 | marks at the left edge | known: lines where sprites are placed do not blank the first 8 pixels | a black background hides them |

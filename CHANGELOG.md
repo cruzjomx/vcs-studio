@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.1.0 - 2026-12-26
+
+More on the screen in plain cartridges, and games that scroll sideways or have a ball in CDFJ.
+
+Classic:
+
+- **Seven lanes**: `lane_draw()` cuts the screen in seven and puts a different drawing, of up to three copies, in each part: up to 21 things without flicker, besides player 0, a missile and the ball. `lane_size_set()`, `lane_hide()`, `lane_at()`.
+- **Playfields with two different halves**: 32 columns, drawn in the editor, imported from a PNG or made by the templates. `player_color()`.
+- **Paddles**: `paddle()`, `paddle_fire()`, two in the left port; *Left port* in *Project settings*.
+- **Drawings in several banks**: in 16K and 32K the build shares them among the banks when they do not fit in the last one. More than a hundred rooms in 32K, and nothing to change in the code.
+- **Three games more made with clicks**: race (five lanes of traffic), dots (corridors, 42 dots and ghosts) and quest (nine rooms, gates, keys and a treasure, with a new map for each number). Duel and bricks with paddles.
+
+CDFJ:
+
+- **Levels that scroll sideways**, made of two to eight playfields: following the hero or by themselves, with pits, and a place to go on from after a fall. *Screens* in the scene editor. `pf_view40()`.
+- **Games with a ball** in scenes: the behaviors `ball`, `follow_ball` (the computer) and `paddle_v`, bricks that break one by one, and the way to win `clear_bricks`.
+- **Roads without an end**: `loop`. Shots to the right and to the left.
+- **Five kinds of games more** in the maker: pong, bricks, race, run and flight. `--paddles`.
+- Shots of a scene can be seen with 40 columns, where there are no missiles.
+- What the scenes of a project do not use is left out of the cartridge: one or two KB more for the game.
+
+Everything else:
+
+- Three sprites more in the library: racer, sedan, taxi.
+- Fixed: with three or more sprites at the same height in a CDFJ game, the same one could be left out for four seconds. Now they take turns, a frame each.
+- Fixed: with 40 columns, the fifth column on the left showed the one of the right half.
+- Fixed: mazes of the templates lost some walls in Classic, which has 22 rows.
+
 ## 3.0.0 - 2026-12-26
 
 **VCS Studio Classic**: games for plain cartridges, without an ARM. VCS Studio starts with a menu that asks for the kind of cartridge.

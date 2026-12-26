@@ -24,7 +24,7 @@ eighties. The last one is **VCS Studio CDFJ**, a cartridge of today.
 - it has to work **anywhere**: every flash cartridge, every emulator, a
   cartridge with a plain EPROM.
 - the game is one screen, or many separate ones, with **two moving things at
-  once** (more, if they take turns).
+  once**, or seven lanes with one, two or three in each.
 
 ## Choose CDFJ if...
 
@@ -40,14 +40,16 @@ eighties. The last one is **VCS Studio CDFJ**, a cartridge of today.
 
 | | Classic | CDFJ |
 |---|---|---|
-| Sprites | 2, of up to 3 copies each | up to 48 in a frame, two or three per line |
+| Sprites | 2, of up to 3 copies each; or one and [seven lanes](classic.md#5-seven-lanes) | up to 48 in a frame, two or three per line |
 | Shots | 2 missiles and a ball | the same, or sprites |
 | Height of a dot | 2 lines | 1 line |
-| Playfield | 32 x 22 blocks, mirrored, a color per row | any height, 32 or 40 columns, a color per line |
+| Playfield | 32 x 22 blocks, mirrored or not, a color per row | any height, 32 or 40 columns, a color per line |
 | Score | six digits, or a text of six letters | text anywhere, 48 pixels wide |
 | Sound | an effect and a song with two voices | the same, and digital voice |
 | AtariVox and SaveKey | phrases, the best score | phrases, tables with initials |
-| Paddles, keypad | no | yes |
+| Scrolling | no | up, down and sideways |
+| Paddles | yes | yes |
+| Keypad | no | yes |
 | Without code | the game maker writes the C for you | scenes and rules |
 | Time per frame | about 2300 cycles | about 20000 ARM instructions |
 
@@ -63,7 +65,8 @@ song 100 to 300. When the build says that a bank is full, take the next size.
 
 The 6507 sees 4 KB at a time. The bigger cartridges have several **banks** of
 4 KB and switch between them; `cc2600`, the compiler, writes the code that
-does it. The guide of Classic explains [how to use them](classic.md#8-banks-more-than-4k).
+does it. The guide of Classic explains [how to use them](classic.md#10-banks-more-than-4k).
+In 16K and 32K the drawings take as many of them as they need.
 
 ## Superchip?
 

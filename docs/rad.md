@@ -54,6 +54,9 @@ and your own rules go in one function, `on_scene_event()` (see below).
 | `fall` | falls; with *respawn* it starts again at the top | rain of objects |
 | `platform` | runs left/right and jumps (up, or fire if it does not shoot), about 36 lines high | the playfield is solid from above: it jumps up through ledges |
 | `march` | all of them in formation: sideways, down at the edges, faster as they fall | if one reaches the hero's line, a life is lost |
+| `ball` | bounces, [below](#a-ball) | role `decor` |
+| `follow_ball` | a bat of the computer: up and down when the ball comes to it | role `hero2`, in a `versus` scene |
+| `paddle_v` | the paddle of its player, up and down | set `controllers = "paddles"` |
 
 *Speed* is pixels per frame (1-8); `chase` moves every other frame.
 *Stops at walls* makes the playfield solid for that actor (on by default
@@ -80,9 +83,11 @@ started and the hero blinks for a second and a half (no harm).
 
 | Field | Meaning |
 |---|---|
-| *Win when* | `collect_all` (no items left), `destroy_all` (no enemies left), `score` (reach *win score*), `time` (survive until the time runs out), `goal` (touch a goal actor), `reach_end` (the end of a level that scrolls by itself), `none` |
+| *Win when* | `collect_all` (no items left), `destroy_all` (no enemies left), `score` (reach *win score*), `time` (survive until the time runs out), `goal` (touch a goal actor), `reach_end` (the end of a level that scrolls by itself), `clear_bricks` (no bricks left), `none` |
 | *Players* | `one`, `coop` or `versus`, [below](#two-players) |
-| *Scrolls* | `none`, `up`, `down` or `follow`, [below](#levels-that-scroll) |
+| *Scrolls* | `none`, `up`, `down`, `follow`, `right` or `follow_side`, [below](#levels-that-scroll) |
+| *Brick width* | the ball breaks the walls, [below](#a-ball) |
+| *Falling to the bottom...* | `pits`: a `platform` hero that reaches the bottom of the arena loses a life |
 | *Keep the best scores* | a table of five with initials, [below](#best-scores) |
 | *Time* | seconds; with a win rule other than `time`, running out costs a life |
 | *Lives* | at the start of the game |
@@ -95,9 +100,10 @@ started and the hero blinks for a second and a half (no harm).
 An actor with *Shoots* fires missiles: the hero with the fire button (one
 shot at a time, missile 0), enemies at random (*fire rate*: chance per
 frame out of 256, up to three shots, missile 1). `up`, `down`, `facing`
-(the way the actor last moved) or `aimed` (toward the hero, enemies only).
+(the way the actor last moved), `right`, `left` or `aimed` (toward the hero, enemies only).
 Shots stop at walls. The hero's are yellow and the others white;
-`missile_color()` changes that.
+`missile_color()` changes that. With 40 columns there are no missiles, and shots are
+sprites of 3 x 2 dots.
 
 ## Two players
 
@@ -134,8 +140,63 @@ a life and goes on at the nearest free place; actors left behind are removed;
 Actors more than a few lines away from the screen wait. Sprites are cut at the
 edges of the arena. With 40 columns the camera moves two lines at a time.
 
+With *Without an end* (`"loop"`) a level that goes `up` or `down` starts again
+where it ends, with everybody in the same place of the screen. The rows that are
+seen at the end have to be equal to the ones at the beginning, or there is a
+jump: with an arena of 160 lines and rows of 16, the last ten equal to the first
+ten. `Race`, of the game maker, is made this way.
+
 In C, `scene_camera()` is the first line of the map on screen: draw your own
 things at `y - scene_camera() + top`.
+
+### Sideways
+
+A level can also be several playfields side by side. The project needs the
+asymmetric playfield, of 40 columns, and the scene a list of two to eight
+*Screens* in place of a playfield, all with the same rows:
+
+```json
+"scroll": "follow_side", "screens": ["land1", "land2", "land3"], "pf_y": 14, "pits": true
+```
+
+| Scrolls | Camera |
+|---|---|
+| `follow_side` | goes with the hero; with two players, with the first one, and the other comes back beside it when it is left behind |
+| `right` | moves by itself, `scroll_speed` pixels per 16 frames |
+
+![A level of several screens](img/scene-side.png)
+
+Positions are pixels of the map: `x` = 170 is in the second screen. Everything
+else is like above: with `right`, whoever a wall pushes out of the screen loses a
+life, and `reach_end` wins. In `follow_side` a `platform` hero goes on from the
+last ground before the place where it fell, not from the beginning.
+
+The playfield of the console moves in steps of four pixels, so the camera takes
+everything with it four at a time. Arena *Left* and *Right* are places of the
+screen; keep 8 and 152. `scene_camera()` is the first pixel on screen.
+
+## A ball
+
+An actor that moves as `ball` bounces off the walls, the edges of the arena and
+the heroes, which are the bats. It is served after a second, from its place. The
+further from the middle of the bat it hits, the wider the angle.
+
+What it does at the edges depends on the bats:
+
+- A hero that goes left and right (`player_h`, `paddle`) guards the **bottom**: a
+  ball that passes costs a life.
+- In a `versus` scene the bats go up and down (`player_v`, `paddle_v`,
+  `follow_ball`) and guard **both sides**: a ball that passes is a point for the
+  other one, or the *points* of the ball. Long rallies get faster. For a game
+  against the computer the rival is `hero2` with `follow_ball`; its *speed* is
+  how good it is.
+
+**Bricks.** *Brick width* is how many columns one brick has: 1, 2, 4 or 8. The
+ball then breaks what it hits in the playfield, a row high, and gives its own
+*points*. `clear_bricks` wins when there are none left. With 40 columns they
+break one by one; with 16, the mirror image breaks too. Leave the last column of
+each brick empty so they can be told apart. Enemies break as well, and give their
+points: a wall can have some of them.
 
 ## Best scores
 
@@ -264,16 +325,19 @@ Everything but `type`, `name` and `actors` has a default:
 | `hud` | the line with the score, and the lives | yes |
 | `next`, `music`, `sfx` | next scene, song, sounds | none |
 | `players`, `scroll`, `scroll_speed`, `save_scores` | see above | `one`, `none`, 8, no |
+| `screens` | playfields side by side, for `right` and `follow_side` | none |
+| `bricks` | columns of a brick; 0: walls do not break | 0; 2 with `clear_bricks` |
+| `loop`, `pits` | a level without an end; falling costs a life | no, no |
 
 | In an actor | Meaning | Default |
 |---|---|---|
 | `sprite` | its drawing (required) | |
 | `name` | for the rules and for C | none |
-| `behavior`, `role` | how it moves, what it is | `static`; `hero` if the joystick moves it, else `enemy` |
+| `behavior`, `role` | how it moves, what it is | `static`; `hero` if the joystick or a paddle moves it, `decor` a ball, `hero2` a `follow_ball`, else `enemy` |
 | `x`, `y` | place | 76, the middle |
 | `count`, `sx`, `sy` | copies, and the step between them | 1, 16, 0 |
 | `speed` | 1 to 8 | 1 |
-| `shoot`, `fire_rate` | `up`, `down`, `facing`, `aimed`; chance per frame out of 256 (enemies) | `none`, 4 |
+| `shoot`, `fire_rate` | `up`, `down`, `facing`, `aimed`, `right`, `left`; chance per frame out of 256 (enemies) | `none`, 4 |
 | `points` | what it is worth | 10 an item, 50 an enemy |
 | `hits` | shots it takes | 1 |
 | `color` | one color for all of it | the ones of the sprite |
@@ -293,7 +357,9 @@ Mistakes are reported by name when you build, for instance
   lines, also in PAL; with code it needs `user_display = 0` and about ten lines
   less.
 - Playfields of up to 128 rows in the editor, 255 in a file.
-- Scrolling is vertical only: sideways the playfield moves four pixels at a time.
+- Sideways, everything moves four pixels at a time, up to eight screens.
+- The parts of the engine that no scene uses stay out of the cartridge. If your C
+  code gives the `ball` behavior to an actor, some scene has to use it too.
 - The score line takes one of the three 48-pixel text bands; the title
   and game over screens use the other two.
 - Typical cost: 60-70% of the ARM time with ten actors in a maze. `a26

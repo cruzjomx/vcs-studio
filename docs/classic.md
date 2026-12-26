@@ -22,9 +22,9 @@ the list of functions there is a [reference](classic-reference.md), and a
 
 ![The Classic page](img/classic-page.png)
 
-There are six complete games and an empty one:
+There are nine complete games and an empty one:
 
-![Catch, shooter, duel, climber, maze and bricks](img/classic-games.png)
+![Catch, shooter, duel, climber, maze, bricks, race, dots and quest](img/classic-games.png)
 
 | Game | From | What it shows to who reads its code |
 |---|---|---|
@@ -34,6 +34,12 @@ There are six complete games and an empty one:
 | climber | 8K | gravity, jumping, asking where the ground is |
 | maze | 8K | several rooms, walls, two things that share a player |
 | bricks | 8K and Superchip | a playfield that changes |
+| race | 4K | seven lanes of traffic (chapter 5) |
+| dots | 8K and Superchip | the same lanes: 42 dots and three ghosts |
+| quest | 8K | nine rooms of 32 columns, gates and keys |
+
+*Another map* draws other nine rooms for `quest`; there is always a way to the
+treasure. `duel` and `bricks` can be played with **paddles**: tick the box.
 
 The keys are the arrows and the space bar; F1 is RESET and F2 SELECT.
 
@@ -42,6 +48,8 @@ From a terminal it is the same:
 ```
 a26 make list
 a26 make mygame --cart 8k --game climber --hero cat --arena 2 --difficulty hard
+a26 make mygame --cart 4k --game duel --paddles
+a26 make mygame --cart 8k --game quest --seed 12
 a26 new mygame --cart 4k                    # the empty one
 ```
 
@@ -103,7 +111,7 @@ What can be on it:
 | player 0, player 1 | `obj_x[0]`, `obj_y[0]`, `obj_x[1]`, `obj_y[1]` | 8 wide, up to 64 high, a color per row |
 | missile 0, missile 1 | `obj_x[2]`, `obj_x[3]`... | 1 to 8 wide, any height |
 | ball | `obj_x[4]`, `obj_y[4]` | 1 to 8 wide, any height |
-| playfield | `pf_load(PF_LEVEL)` | 32 x 22 blocks and the margins |
+| playfield | `pf_load(PF_LEVEL)` | 32 x 22 blocks and the margins; one half is the mirror of the other, or [not](#two-different-halves) |
 | background | `set_background(COLOR(9, 1))` | one color |
 
 **Things stay where you put them.** Draw a player once and move it by
@@ -164,7 +172,8 @@ else player_draw(1, SPR_COIN, coin_x, coin_y);
 ```
 
 `climber` and `maze` do this. Copies are the other way, and do not flicker:
-`shooter` has three enemies with one player.
+`shooter` has three enemies with one player. For more than that there is
+another picture, in the next chapter but one: [seven lanes](#5-seven-lanes).
 
 ## 4. Playfields
 
@@ -185,7 +194,29 @@ if (pf_hit(x, y + 8)) { /* there is ground below someone 8 rows high */ }
 ```
 
 It takes about 150 cycles, so ask what you need and not the whole screen. For
-"am I inside of a wall?" the collisions of the next chapter are free.
+"am I inside of a wall?" the collisions of [chapter 7](#7-what-touches-what) are free.
+
+### Two different halves
+
+Tick **32 columns** in the editor and the two halves are drawn apart: rooms that
+are not symmetrical. In the file it is `"width": 32`. It is enough that one
+playfield of the project has 32 columns; the ones of 16 get their mirror.
+
+![A playfield of 32 columns](img/classic-wide.png)
+
+Writing both halves in every line takes the time of other things. In a game
+with one of these playfields:
+
+- each player has **one color**: `player_color(0, COLOR(1, 7))`. The colors of
+  the rows in the drawing are not used;
+- there is no missile 1, and missile 0 and the ball move two units at a time up
+  and down;
+- the margins are one for both sides: with `extend` they are a wall in the rows
+  where the first *and* the last column are;
+- there are no lanes and no paddles.
+
+`quest` is made of them. `pf_copy()` works too, and takes 89 bytes of the
+Superchip.
 
 ### Changing it: Superchip
 
@@ -200,7 +231,68 @@ pf_set(x, y);                            /* a block more */
 
 Each change also happens in the mirror image. It uses 45 of the 128 bytes.
 
-## 5. What touches what
+## 5. Seven lanes
+
+The console has two players, but nothing says that a player has to be the same
+thing from top to bottom. With `lane_draw()` the screen is cut in seven lanes of
+12 units, and player 1 is a different drawing, in a different place, in each one:
+
+```
+ y  0  lane 0   ....(tree)..............
+   12  lane 1   ..............(car)......
+   24  lane 2   .....(car)...............
+   36  lane 3   .................(truck).
+   48  lane 4   (car)....................
+   60  lane 5   .........................      lane_hide(5)
+   72  lane 6   ..........(tree).........
+   84  the ground, 4 units without a lane
+```
+
+```c
+lane_draw(2, SPR_CAR, 90);              /* lane, drawing, x */
+lane_size_set(2, SIZE_THREE);           /* three of them */
+lane_size_set(4, LANE_LEFT);            /* looks to the left */
+lane_hide(5);
+lane_x[2]--;                            /* they are variables: move them */
+```
+
+That is up to 21 things on the screen without flicker, besides player 0, missile
+0 and the ball, which go anywhere. The game does not choose this picture in any
+menu: using `lane_draw()`, `lane_x` or `lane_id` is enough.
+
+What it asks for:
+
+- the drawings of the lanes have up to **10 rows**, and stand on the bottom of
+  their lane: `lane_bottom(n)` is the last row;
+- there is no missile 1, and the 8 pixels of the left edge are black. A thing
+  that goes from `x` = 159 to the right comes back behind that strip, so it
+  enters and leaves smoothly;
+- the lanes take 21 bytes of RAM;
+- there is no playfield of 32 columns.
+
+`hit_players()` says that player 0 touched something of a lane, and `lane_at(y)`
+which one it was. `race` is the short example. `dots` goes further: in each
+corridor the dots of even and odd frames are different, and the ghost takes a
+turn, so 42 dots and three ghosts come out of one player.
+
+## 6. Paddles
+
+`paddle(0)` is where the knob points, from 0 at the left end to 174 at the right
+one, and `paddle_fire(0)` its button, which is also `fire(0)`. Two paddles share
+the left port: the second one is `paddle(1)`.
+
+```c
+if (paddle(0) < 33) obj_x[0] = 17;              /* the ends */
+else if (paddle(0) > 142) obj_x[0] = 127;
+else obj_x[0] = paddle(0) - 16;                 /* a pixel per step */
+```
+
+Naming `paddle` in the game makes the picture read them. Choose *paddles* in
+*Project settings*, *Left port*, so that the emulators know what is connected:
+in the built-in one the mouse is the knob. A game reads joysticks or paddles in
+the left port, not both.
+
+## 7. What touches what
 
 The console compares everything while it draws it. These say what touched in
 the last picture, dot by dot, and cost nothing:
@@ -224,7 +316,7 @@ if (hit_player0_pf()) { x = safe_x; y = safe_y; }
 else { safe_x = x; safe_y = y; /* and now move */ }
 ```
 
-## 6. Score, texts and sound
+## 8. Score, texts and sound
 
 The score has six digits. **Points are written with `0x`**, and you read them
 as they are: `0x25` is 25.
@@ -260,7 +352,7 @@ music_stop();
 An effect takes the second voice of the song while it lasts. The envelope of a
 song is not used here: every note fades as it ends.
 
-## 7. Memory: every byte counts
+## 9. Memory: every byte counts
 
 The console has 128 bytes. The SDK uses about 65, plus 9 with music, and the
 stack needs some 14. That leaves **about 45 for your game**, and it is enough:
@@ -288,7 +380,7 @@ They work like the others, a little slower. Keep what changes all the time in
 the memory of the console, and what is big in the Superchip. At power-up it
 has garbage: give values to its variables in `on_init()`.
 
-## 8. Banks: more than 4K
+## 10. Banks: more than 4K
 
 A cartridge of 8K has two banks, one of 16K has four, one of 32K has eight.
 The SDK puts the **kernel, the drawings and the sounds in the last one**. The
@@ -327,10 +419,33 @@ Three rules:
 | 16K | banks 0, 1 and 2; bank 3 has the kernel |
 | 32K | banks 0 to 6; bank 7 has the kernel |
 
-If the bank of the kernel fills up because of the drawings, there is no other
-place for them: use fewer frames, or shorter songs.
+### Drawings in several banks
 
-## 9. Time: the frame
+When the drawings do not fit in the last bank of a cartridge of 16K or 32K, the
+build shares them among the banks before it, and there is nothing to do in the
+code. `Check` shows it:
+
+```
+  ROM bank 6     272 bytes free  (kernel, more drawings)
+  ROM bank 7     1378 bytes free  (kernel, drawings, sounds)
+```
+
+A cartridge of 32K holds more than a hundred rooms that way. The playfields are
+shared in the order of their names. Every one of those banks needs a copy of the
+kernel and of the sprites, about 2 KB, so the last bank is always used first.
+
+A sprite that appears in a few rooms can say so in its file, and then it is
+copied only to their banks:
+
+```json
+{ "type": "sprite", "name": "dragon", "playfields": ["cave1", "cave2"], ... }
+```
+
+`pf_hit()` costs about 150 cycles more in such a game, because it goes to
+another bank. Sounds and songs stay in the last bank: if they are what fills it,
+make them shorter.
+
+## 11. Time: the frame
 
 The kernel draws the picture and your code runs in the two gaps around it.
 `Check` measures them:
@@ -355,7 +470,7 @@ VCS Studio check: maze (NTSC, 8K, 600 frames)
 With an AtariVox that is speaking, `on_overscan()` has 700 cycles less in
 those frames.
 
-## 10. The C of the 6507
+## 12. The C of the 6507
 
 `cc2600` compiles a small C, made for this processor. What is different:
 
@@ -394,7 +509,7 @@ y16 = y16 + speed;
 obj_y[0] = y16 >> 8;
 ```
 
-## 11. AtariVox and SaveKey
+## 13. AtariVox and SaveKey
 
 They go in the right port. A **phrase** is an asset:
 
@@ -414,7 +529,7 @@ The game maker writes them if you tick *Keep the best score*. Without a
 SaveKey nothing happens and the best score is 0. Ask for a range of the EEPROM
 for your game before publishing it, and write it in *Project settings*.
 
-## 12. PAL
+## 14. PAL
 
 *Project settings*, *TV standard: PAL*. The frame has 312 lines and the game
 goes at 50 frames per second instead of 60, with twice the time for
@@ -424,15 +539,18 @@ goes at 50 frames per second instead of 60, with twice the time for
 In the code, `#ifdef TV_PAL` and `#ifdef TV_NTSC` tell them apart. `CART_KB` is
 the size of the cartridge.
 
-## 13. When something goes wrong
+## 15. When something goes wrong
 
 | The build says | It means |
 |---|---|
 | `Unknown identifier f` | a name written wrong, or a function used above the place where it is written |
 | `something is missing or not allowed here` | usually a `;` or a parenthesis, in that line or in the one before |
-| `the 128 bytes of RAM are full` | chapter 7. The Superchip is a click away |
+| `the 128 bytes of RAM are full` | chapter 9. The Superchip is a click away |
 | `the game does not fit in 4k` | choose 8k in *Project settings* |
-| `a bank is full` | chapter 8 |
+| `a bank is full` | chapter 10 |
+| `the drawings and sounds do not fit` | a bigger cartridge, or fewer playfields |
+| `lanes and playfields of 32 columns do not go together` | chapters 4 and 5: choose one |
+| `the game reads paddles` | choose them in *Project settings* |
 | `it needs 16k` | the code names a bank that this size does not have |
 | `needs the ARM of a CDFJ project` | scenes and logos are not for Classic: take that file out of `assets/` |
 
@@ -441,11 +559,12 @@ the size of the cartridge.
 | The picture jumps or rolls | `Check`: a frame is too long |
 | Something appears on the other side | the position went under 0; check before moving |
 | A sprite flickers | the game draws two things with one player: it is normal |
+| A drawing without its colors | there is a playfield of 32 columns: `player_color()` |
 | Strange values in a table | it is in another bank |
 | A loop that never ends, or skips | it counts with `X` or `Y` and calls a function |
 | A short black mark on the left, below the score | the console does it when it moves objects (HMOVE). It does not show on a black background |
 
-## 14. Under the hood
+## 16. Under the hood
 
 `sdk/classic/classic_kernel.asm` draws the picture. It is one program of cycles
 counted one by one: the longest line uses 75 of the 76 that there are. What it
@@ -455,6 +574,11 @@ does in each pair of lines:
 |---|---|
 | first | shows player 0; row of playfield (one of every four pairs); ball; prepares player 1 |
 | second | shows player 1; the two missiles; prepares player 0 |
+
+There are three of these programs in the file, and the build takes the one that
+the game needs: this one, the one of the lanes, which places player 1 again every
+12 units, and the one of 32 columns, which writes the right half of the
+playfield while the left one is being shown.
 
 `a26 kernel eject` copies it to `kernel/`, where the project takes it from.
 Change it and run `a26 check`: a line that is too long makes a frame of 263
