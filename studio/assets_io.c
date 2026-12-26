@@ -170,6 +170,12 @@ int asset_load(asset *a, const char *path)
         sc->scroll = index_of(scene_scrolls, json_str(j, "scroll", "none"), 0);
         sc->scroll_speed = json_int(j, "scroll_speed", 8);
         sc->save_scores = json_int(j, "save_scores", 0);
+        const jval *sn = json_get(j, "screens");
+        for (int i = 0; sn && sn->type == J_ARR && i < sn->n && sc->nscreens < 8; i++)
+            snprintf(sc->screens[sc->nscreens++], sizeof sc->screens[0], "%s", sn->kids[i].str ? sn->kids[i].str : "");
+        sc->bricks = json_int(j, "bricks", 0);
+        sc->loop = json_int(j, "loop", 0);
+        sc->pits = json_int(j, "pits", 0);
         const jval *rl = json_get(j, "rules");
         for (int i = 0; rl && rl->type == J_ARR && i < rl->n && sc->nrules < MAX_RULES; i++) {
             const jval *o = &rl->kids[i];
@@ -190,7 +196,8 @@ int asset_load(asset *a, const char *path)
             snprintf(x->name, sizeof x->name, "%s", json_str(o, "name", ""));
             snprintf(x->sprite, sizeof x->sprite, "%s", json_str(o, "sprite", ""));
             x->behavior = index_of(scene_behaviors, json_str(o, "behavior", "static"), 0);
-            x->role = index_of(scene_roles, json_str(o, "role", (x->behavior >= 1 && x->behavior <= 4) || x->behavior == 11 ? "hero" : "enemy"), 1);
+            x->role = index_of(scene_roles, json_str(o, "role", (x->behavior >= 1 && x->behavior <= 4) || x->behavior == 11 || x->behavior == 15 ? "hero" :
+                                                              x->behavior == 13 ? "decor" : x->behavior == 14 ? "hero2" : "enemy"), 1);
             x->shoot = index_of(scene_shots, json_str(o, "shoot", "none"), 0);
             x->count = json_int(o, "count", 1);
             x->x = json_int(o, "x", 76); x->y = json_int(o, "y", 90);
@@ -362,7 +369,8 @@ int asset_save(asset *a)
         const scene_def *sc = &a->sc;
         fprintf(f, "  \"title\": \"%s\",\n  \"background\": \"0x%02X\",\n  \"pf_color\": \"0x%02X\",\n", sc->title, sc->bg, sc->pf_color);
         if (sc->start) fprintf(f, "  \"start\": true,\n");
-        if (sc->playfield[0]) fprintf(f, "  \"playfield\": \"%s\",\n  \"pf_y\": %d,\n", sc->playfield, sc->pf_y);
+        if (sc->playfield[0]) fprintf(f, "  \"playfield\": \"%s\",\n", sc->playfield);
+        if (sc->playfield[0] || sc->nscreens) fprintf(f, "  \"pf_y\": %d,\n", sc->pf_y);
         fprintf(f, "  \"pf_mode\": \"%s\",\n", sc->reflect ? "reflect" : "repeat");
         if (sc->pf0) fprintf(f, "  \"pf0\": \"0x%02X\",\n", sc->pf0);
         fprintf(f, "  \"walls\": %s,\n  \"top\": %d,\n  \"bottom\": %d,\n  \"left\": %d,\n  \"right\": %d,\n",
@@ -373,7 +381,15 @@ int asset_save(asset *a)
         if (!sc->hud) fprintf(f, "  \"hud\": false,\n");
         if (sc->players) fprintf(f, "  \"players\": \"%s\",\n", scene_players[sc->players]);
         if (sc->scroll) fprintf(f, "  \"scroll\": \"%s\",\n", scene_scrolls[sc->scroll]);
-        if (sc->scroll == 1 || sc->scroll == 2) fprintf(f, "  \"scroll_speed\": %d,\n", sc->scroll_speed);
+        if (sc->scroll == 1 || sc->scroll == 2 || sc->scroll == 4) fprintf(f, "  \"scroll_speed\": %d,\n", sc->scroll_speed);
+        if (sc->nscreens) {
+            fprintf(f, "  \"screens\": [");
+            for (int i = 0; i < sc->nscreens; i++) fprintf(f, "%s\"%s\"", i ? ", " : "", sc->screens[i]);
+            fprintf(f, "],\n");
+        }
+        if (sc->bricks) fprintf(f, "  \"bricks\": %d,\n", sc->bricks);
+        if (sc->loop) fprintf(f, "  \"loop\": true,\n");
+        if (sc->pits) fprintf(f, "  \"pits\": true,\n");
         if (sc->save_scores) fprintf(f, "  \"save_scores\": true,\n");
         if (sc->next[0]) fprintf(f, "  \"next\": \"%s\",\n", sc->next);
         if (sc->music[0]) fprintf(f, "  \"music\": \"%s\",\n", sc->music);

@@ -176,17 +176,33 @@ void pf_rows40(int row, int n, const uint8_t bits[5])
 {
     /* the six register bytes of the row (PF0 shows bits 4-7, PF1 bits 7-0,
      * PF2 bits 0-7), then copied to each pair of lines */
-    uint8_t g[6];
-    g[0] = (uint8_t)(rev8[bits[0]] << 4);
-    g[1] = (uint8_t)(bits[0] << 4 | bits[1] >> 4);
-    g[2] = rev8[(uint8_t)(bits[1] << 4 | bits[2] >> 4)];
-    g[3] = (uint8_t)(rev8[(uint8_t)(bits[2] << 4)] << 4);
-    g[4] = bits[3];
-    g[5] = rev8[bits[4]];
+    uint32_t b0 = bits[0], b1 = bits[1], b2 = bits[2];
+    uint32_t g0 = (uint32_t)rev8[b0] << 4, g1 = b0 << 4 | b1 >> 4, g2 = rev8[(uint8_t)(b1 << 4 | b2 >> 4)];
+    uint32_t g3 = (uint32_t)rev8[(uint8_t)(b2 << 4)] << 4, g4 = bits[3], g5 = rev8[bits[4]];
     if (row < 0) { n += row; row = 0; }
-    for (int r = row >> 1; n > 0 && r < A26_GRID_ROWS; r++, n -= 2) {
-        uint8_t *d = grid + r * 6;
-        for (int k = 0; k < 6; k++) d[k] = g[k];
+    uint8_t *d = grid + (row >> 1) * 6, *end = grid + A26_GRID_ROWS * 6;
+    for (; n > 0 && d < end; d += 6, n -= 2) {
+        d[0] = (uint8_t)g0; d[1] = (uint8_t)g1; d[2] = (uint8_t)g2;
+        d[3] = (uint8_t)g3; d[4] = (uint8_t)g4; d[5] = (uint8_t)g5;
+    }
+}
+
+__attribute__((optimize("O2")))         /* once per column that a level scrolls */
+void pf_view40(const uint8_t *map, int bytes, int rows, int row_height, int y, int col)
+{
+    int shift = col & 7;
+    uint8_t *d = grid + (y >> 1) * 6, *end = grid + A26_GRID_ROWS * 6;
+    map += col >> 3;
+    for (; rows > 0; rows--, map += bytes) {
+        /* the 40 bits: 32 in a, 8 in b; the last byte is not read when it is not needed */
+        uint32_t a = (uint32_t)map[0] << 24 | (uint32_t)map[1] << 16 | (uint32_t)map[2] << 8 | map[3], b = (uint32_t)map[4] << 8;
+        if (shift) { b |= map[5]; a = a << shift | b >> (16 - shift); b <<= shift; }
+        uint32_t g0 = (uint32_t)rev8[a >> 24] << 4, g1 = a >> 20, g2 = rev8[(uint8_t)(a >> 12)];
+        uint32_t g3 = (uint32_t)rev8[(uint8_t)(a >> 8) << 4 & 0xFF] << 4, g4 = a, g5 = rev8[(uint8_t)(b >> 8)];
+        for (int n = row_height; n > 0 && d < end; n -= 2, d += 6) {
+            d[0] = (uint8_t)g0; d[1] = (uint8_t)g1; d[2] = (uint8_t)g2;
+            d[3] = (uint8_t)g3; d[4] = (uint8_t)g4; d[5] = (uint8_t)g5;
+        }
     }
 }
 
@@ -226,6 +242,7 @@ void pf_scroll(int dy)
     }
 }
 #else
+void pf_view40(const uint8_t *map, int bytes, int rows, int row_height, int y, int col) { (void)map; (void)bytes; (void)rows; (void)row_height; (void)y; (void)col; }
 void pf_rows40(int row, int n, const uint8_t bits[5]) { (void)row; (void)n; (void)bits; }
 void pf_load40(const uint8_t *map, int rows, int row_height, int y) { (void)map; (void)rows; (void)row_height; (void)y; }
 

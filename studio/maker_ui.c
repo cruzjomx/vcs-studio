@@ -119,7 +119,7 @@ void maker_page(void)
 {
     static char name[48] = "mygame", folder[512];
     static int game = -1, named;
-    const char *labels[12];
+    const char *labels[24];
     if (!folder[0]) { const char *h = getenv("HOME"); snprintf(folder, sizeof folder, "%s/a26-games", h ? h : "."); }
     if (game < 0) { game = 0; maker_defaults(&opts, 0); }
 
@@ -128,7 +128,7 @@ void maker_page(void)
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "1. What kind of game?");
     for (int i = 0; i < maker_games(); i++) labels[i] = maker_game_get(i)->label;
-    if (choice(labels, maker_games(), 64, &game)) {
+    if (choice(labels, maker_games(), 92, &game)) {
         maker_options old = opts;
         maker_defaults(&opts, game);
         opts.levels = old.levels; opts.difficulty = old.difficulty; opts.colors = old.colors; opts.seed = old.seed; opts.two = old.two; opts.save = old.save;
@@ -139,8 +139,9 @@ void maker_page(void)
     mu_label(ui, maker_game_get(game)->desc);
 
     mu_label(ui, "2. Who is in it?");
-    stale |= sprite_choice("Hero", 1 << LIB_HERO, 0, opts.hero, sizeof opts.hero);
-    if (maker_game_get(game)->enemy) stale |= sprite_choice("Enemy", 1 << LIB_ENEMY, 0, opts.enemy, sizeof opts.enemy);
+    const maker_game *mg = maker_game_get(game);
+    stale |= sprite_choice(mg->bats ? "Bat" : "Hero", 1 << LIB_HERO | (mg->bats ? 1 << LIB_BAT : 0), 0, opts.hero, sizeof opts.hero);
+    if (maker_game_get(game)->enemy) stale |= sprite_choice(mg->bats ? "Rival" : "Enemy", mg->bats ? 1 << LIB_HERO | 1 << LIB_BAT : 1 << LIB_ENEMY, 0, opts.enemy, sizeof opts.enemy);
     if (maker_game_get(game)->item)
         stale |= sprite_choice(!strcmp(maker_game_get(game)->name, "crossing") ? "Home" : "Item", 1 << LIB_ITEM | 1 << LIB_OTHER, 0, opts.item, sizeof opts.item);
 
@@ -165,8 +166,11 @@ void maker_page(void)
     stale |= choice(maker_difficulties, 3, 92, &opts.difficulty);
     if (strcmp(maker_game_get(game)->name, "duel")) {
         mu_layout_row(ui, 2, (int[]){ 240, 330 }, 0);
-        if (mu_checkbox(ui, "One or two players together", &opts.two)) stale = 1;
-        if (mu_checkbox(ui, "Keep the best scores (AtariVox, SaveKey)", &opts.save)) stale = 1;
+        int pong = !strcmp(mg->name, "pong");
+        if (mu_checkbox(ui, pong ? "Against a friend" : "One or two players together", &opts.two)) stale = 1;
+        if (pong) mu_label(ui, "");
+        else if (mu_checkbox(ui, "Keep the best scores (AtariVox, SaveKey)", &opts.save)) stale = 1;
+        if (mg->paddles && mu_checkbox(ui, "With paddles", &opts.paddles)) stale = 1;
     }
 
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
@@ -215,7 +219,7 @@ void maker_page(void)
         char *dst[3] = { opts.hero, opts.enemy, opts.item };
         for (int g = 0; g < 3; g++) {
             int i;
-            if (!dst[g][0]) continue;
+            if (!dst[g][0] || maker_game_get(game)->bats) continue;
             do i = rand() % lib_sprites(); while (lib_sprite_get(i)->group != g);
             snprintf(dst[g], sizeof opts.hero, "%s", lib_sprite_get(i)->name);
         }

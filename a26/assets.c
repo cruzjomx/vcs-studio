@@ -55,7 +55,16 @@ int project_has_scenes(const char *dir)
         jval *j = json_load(path, e, sizeof e);
         if (j && !strcmp(json_str(j, "type", ""), "scene")) {
             found |= SCENES_ANY;
-            if (strcmp(json_str(j, "scroll", "none"), "none")) found |= SCENES_SCROLL;
+            const char *sl = json_str(j, "scroll", "none");
+            if (!strcmp(sl, "right") || !strcmp(sl, "follow_side")) found |= SCENES_SIDE;
+            else if (strcmp(sl, "none")) found |= SCENES_SCROLL;
+            /* the ball, wherever it is named: an actor or a rule */
+            const jval *lists[] = { json_get(j, "actors"), json_get(j, "rules") };
+            for (int k = 0; k < 2; k++)
+                for (int i = 0; lists[k] && lists[k]->type == J_ARR && i < lists[k]->n; i++) {
+                    const char *b = json_str(&lists[k]->kids[i], k ? "name" : "behavior", "");
+                    if (!strcmp(b, "ball") || !strcmp(b, "follow_ball") || !strcmp(b, "paddle_v")) found |= SCENES_BALL;
+                }
             if (json_int(j, "save_scores", 0)) found |= SCENES_SAVE;
         }
         json_free(j);
@@ -106,10 +115,11 @@ int config_write(const char *path, const a26_project *p)
     char drv[1100], derr[512];
     driver_info di = { 0 };
     int sf = project_has_scenes(".");
-    char scenes[256] = "";
-    if (sf) snprintf(scenes, sizeof scenes, "#define A26_HAS_SCENES 1\n#define A26_ACTORS_SIZE 434\n%s%s",
+    char scenes[320] = "";
+    if (sf) snprintf(scenes, sizeof scenes, "#define A26_HAS_SCENES 1\n#define A26_ACTORS_SIZE 434\n%s%s#define A26_VSCROLL %d\n#define A26_SIDE %d\n#define A26_BALL %d\n",
                      sf & SCENES_SCROLL ? "#define A26_SCROLLS 1\n#define A26_CLIPS_SIZE 83\n" : "",
-                     sf & SCENES_SAVE ? "#define A26_SAVES_SCORES 1\n" : "");
+                     sf & SCENES_SAVE ? "#define A26_SAVES_SCORES 1\n" : "",
+                     (sf & SCENES_SCROLL) != 0, (sf & SCENES_SIDE) != 0, (sf & SCENES_BALL) != 0);
     if (driver_resolve(p->driver, p->driver_file, drv, sizeof drv, derr, sizeof derr)) {
         fprintf(stderr, "a26: %s\n", derr);
         return -1;
@@ -572,18 +582,20 @@ static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const
 
 /* ---- scenes (RAD) ------------------------------------------------------------ */
 /* the values match the enums of sdk/arm/a26.h */
-enum { SB_STATIC, SB_PLAYER, SB_PLAYER_H, SB_PLAYER_V, SB_PADDLE, SB_PATROL_H, SB_PATROL_V, SB_BOUNCE, SB_CHASE, SB_RANDOM, SB_FALL, SB_PLATFORM, SB_MARCH };
+enum { SB_STATIC, SB_PLAYER, SB_PLAYER_H, SB_PLAYER_V, SB_PADDLE, SB_PATROL_H, SB_PATROL_V, SB_BOUNCE, SB_CHASE, SB_RANDOM, SB_FALL, SB_PLATFORM, SB_MARCH, SB_BALL, SB_FOLLOW_BALL, SB_PADDLE_V };
 enum { SR_HERO, SR_ENEMY, SR_ITEM, SR_GOAL, SR_DECOR, SR_HERO2 };
-enum { SS_NONE, SS_UP, SS_DOWN, SS_FOLLOW };
-enum { SW_END = 6 };
+enum { SS_NONE, SS_UP, SS_DOWN, SS_FOLLOW, SS_RIGHT, SS_SIDE };
+#define SCENE_SCREENS 8
+enum { SW_END = 6, SW_BRICKS };
 #define SCENE_SOUNDS 6
 const char *const scene_behaviors[] = { "static", "player", "player_h", "player_v", "paddle", "patrol_h", "patrol_v",
-                                        "bounce", "chase", "random", "fall", "platform", "march", NULL };
+                                        "bounce", "chase", "random", "fall", "platform", "march", "ball", "follow_ball",
+                                        "paddle_v", NULL };
 const char *const scene_roles[] = { "hero", "enemy", "item", "goal", "decor", "hero2", NULL };
-const char *const scene_wins[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", "reach_end", NULL };
+const char *const scene_wins[] = { "none", "collect_all", "destroy_all", "score", "time", "goal", "reach_end", "clear_bricks", NULL };
 const char *const scene_players[] = { "one", "coop", "versus", NULL };
-const char *const scene_scrolls[] = { "none", "up", "down", "follow", NULL };
-const char *const scene_shots[] = { "none", "up", "down", "facing", "aimed", NULL };
+const char *const scene_scrolls[] = { "none", "up", "down", "follow", "right", "follow_side", NULL };
+const char *const scene_shots[] = { "none", "up", "down", "facing", "aimed", "right", "left", NULL };
 const char *const scene_sounds[] = { "shoot", "pickup", "hit", "die", "win", "start", NULL };
 const char *const rule_whens[] = { "start", "touch", "shot", "fire", "die", "every", "score", "time_left", "left", NULL };
 const char *const rule_dos[] = { "add_score", "add_lives", "add_time", "win", "lose_life", "go_to", "spawn", "destroy",
@@ -699,6 +711,41 @@ static int emit_rules(FILE *c, const jval *a, const char *id, const entry *ents,
     return rl->n;
 }
 
+/* A level that scrolls sideways: "screens" lists playfields of 40 columns, the
+ * same height, side by side. They become one map of rows * 5 * screens bytes. */
+static int emit_screens(FILE *c, const jval *a, const char *id, const char *dir, int *rows, int *rh, char *err, size_t errlen)
+{
+    const jval *l = json_get(a, "screens");
+    static uint8_t map[64][SCENE_SCREENS * 5];
+    int n = l && l->type == J_ARR ? l->n : 0;
+    if (n < 2 || n > SCENE_SCREENS) { snprintf(err, errlen, "scene %s: to scroll sideways, \"screens\" lists 2 to %d playfields", id, SCENE_SCREENS); return -1; }
+    memset(map, 0, sizeof map);
+    for (int s = 0; s < n; s++) {
+        char pid[64], path[1100];
+        lower_id(pid, l->kids[s].str ? l->kids[s].str : "", sizeof pid);
+        snprintf(path, sizeof path, "%s/assets/%s.json", dir, pid);
+        jval *pf = json_load(path, err, errlen);
+        if (!pf) { snprintf(err, errlen, "scene %s: no playfield asset \"%s\" (assets/%s.json)", id, pid, pid); return -1; }
+        const jval *pr = json_get(pf, "rows");
+        int nr = pr && pr->type == J_ARR ? pr->n : 0, h = json_int(pf, "row_height", 8);
+        const char *bad = json_int(pf, "width", 16) != 40 ? "needs 40 columns" : nr < 1 || nr > 64 ? "needs 1 to 64 rows" :
+                          s && (nr != *rows || h != *rh) ? "needs the rows and the height of the first screen" : NULL;
+        if (bad) { snprintf(err, errlen, "scene %s: playfield \"%s\" %s", id, pid, bad); json_free(pf); return -1; }
+        *rows = nr;
+        *rh = h;
+        for (int r = 0; r < nr; r++) {
+            const char *t = pr->kids[r].str ? pr->kids[r].str : "";
+            for (int x = 0; x < 40 && t[x]; x++) if (t[x] != '.' && t[x] != ' ' && t[x] != '0') map[r][s * 5 + x / 8] |= (uint8_t)(0x80 >> (x & 7));
+        }
+        json_free(pf);
+    }
+    fprintf(c, "static const uint8_t scene_%s_map[] = {", id);
+    for (int r = 0; r < *rows; r++)
+        for (int k = 0; k < n * 5; k++) fprintf(c, "%s0x%02X", k ? "," : r ? ",\n    " : "\n    ", map[r][k]);
+    fprintf(c, "\n};\n");
+    return n;
+}
+
 static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const char *ID, const char *dir,
                       const entry *ents, int ne, char scenes[][64], int nscenes, const a26_project *p,
                       char *err, size_t errlen)
@@ -709,7 +756,7 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
     if (!actors || actors->type != J_ARR || !actors->n) { snprintf(err, errlen, "scene %s: no \"actors\"", id); return -1; }
     if (actors->n > 24) { snprintf(err, errlen, "scene %s: %d actors, at most 24 kinds", id, actors->n); return -1; }
     /* without a playfield there is nothing to test */
-    int scene_walls = json_int(a, "walls", json_str(a, "playfield", "")[0] || json_int(a, "pf0", 0)), heroes[2] = { 0, 0 };
+    int scene_walls = json_int(a, "walls", json_str(a, "playfield", "")[0] || json_get(a, "screens") || json_int(a, "pf0", 0)), heroes[2] = { 0, 0 };
 
     fprintf(c, "static const a26_actor_def scene_%s_actors[] = {\n", id);
     for (int i = 0; i < actors->n; i++) {
@@ -724,7 +771,7 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
         int b = scene_enum(ac, "behavior", scene_behaviors, "static", where, err, errlen);
         if (b < 0) return -1;
         int r = scene_enum(ac, "role", scene_roles,
-                           b == SB_PLAYER || b == SB_PLAYER_H || b == SB_PLAYER_V || b == SB_PADDLE || b == SB_PLATFORM ? "hero" : "enemy", where, err, errlen);
+                           b == SB_PLAYER || b == SB_PLAYER_H || b == SB_PLAYER_V || b == SB_PADDLE || b == SB_PADDLE_V || b == SB_PLATFORM ? "hero" : b == SB_BALL ? "decor" : b == SB_FOLLOW_BALL ? "hero2" : "enemy", where, err, errlen);
         if (r < 0) return -1;
         heroes[0] += r == SR_HERO;
         heroes[1] += r == SR_HERO2;
@@ -735,7 +782,7 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
         int speed = json_int(ac, "speed", 1);
         if (speed < 1 || speed > 8) { snprintf(err, errlen, "%s: speed %d, 1..8", where, speed); return -1; }
         int flags = (json_int(ac, "respawn", 0) ? 1 : 0) | (json_int(ac, "animate", 0) ? 2 : 0) |
-                    (json_int(ac, "walls", scene_walls && b != SB_FALL && b != SB_PADDLE && b != SB_PLATFORM && b != SB_MARCH) ? 4 : 0);
+                    (json_int(ac, "walls", scene_walls && b != SB_FALL && b != SB_PADDLE && b != SB_PADDLE_V && b != SB_PLATFORM && b != SB_MARCH) ? 4 : 0);
         fprintf(c, "    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, 0x%02X, %d, %d, %d },\n",
                 si, b, r, count, json_int(ac, "x", 76), json_int(ac, "y", rows / 2),
                 json_int(ac, "sx", json_int(ac, "spacing_x", 16)), json_int(ac, "sy", json_int(ac, "spacing_y", 0)),
@@ -749,7 +796,10 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
     }
     fprintf(c, "};\n");
 
-    const char *pfn = json_str(a, "playfield", NULL);
+    snprintf(where, sizeof where, "scene %s", id);
+    int scroll = scene_enum(a, "scroll", scene_scrolls, "none", where, err, errlen), sideways = scroll >= SS_RIGHT, screens = 1;
+    if (scroll < 0) return -1;
+    const char *pfn = sideways ? NULL : json_str(a, "playfield", NULL);
     char pf16[80] = "0", pf40[80] = "0";
     int pf_rows = 0, pf_rh = 8;
     if (pfn && *pfn) {
@@ -769,6 +819,12 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
             return -1;
         }
         snprintf(wide ? pf40 : pf16, 80, "pf_%s", pid);
+    }
+    if (sideways) {
+        if (!p->asym) { snprintf(err, errlen, "%s: to scroll sideways the project needs playfield = \"asymmetric\" (40 columns)", where); return -1; }
+        if ((screens = emit_screens(c, a, id, dir, &pf_rows, &pf_rh, err, errlen)) < 0) return -1;
+        snprintf(pf40, sizeof pf40, "scene_%s_map", id);
+        if (pf_rh < 2 || (pf_rh & (pf_rh - 1))) { snprintf(err, errlen, "%s: the screens need rows of 2, 4, 8, 16, 32 or 64 lines", where); return -1; }
     }
     int next = -1, music = -1;
     const char *nx = json_str(a, "next", "");
@@ -801,15 +857,15 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
     int win = scene_enum(a, "win", scene_wins, "none", where, err, errlen);
     if (win < 0) return -1;
     int players = scene_enum(a, "players", scene_players, "one", where, err, errlen);
-    int scroll = scene_enum(a, "scroll", scene_scrolls, "none", where, err, errlen);
-    if (players < 0 || scroll < 0) return -1;
+    if (players < 0) return -1;
     if (players && !heroes[1]) {
         snprintf(err, errlen, "%s: players \"%s\" needs an actor with the role \"hero2\" for the second player", where, scene_players[players]);
         return -1;
     }
     if (players && !heroes[0]) { snprintf(err, errlen, "%s: two players, but no actor has the role \"hero\"", where); return -1; }
     int speed = json_int(a, "scroll_speed", 8), top = json_int(a, "top", 12), bottom = json_int(a, "bottom", rows - 12);
-    if (scroll) {
+    if (speed < 1 || speed > 64) { snprintf(err, errlen, "%s: scroll_speed %d, 1..64 (lines or pixels per 16 frames)", where, speed); return -1; }
+    if (scroll && !sideways) {
         if (!pf_rows) { snprintf(err, errlen, "%s: scrolling needs a playfield", where); return -1; }
         if (pf_rows > 255 || pf_rh > 64 || (pf_rh & (pf_rh - 1))) {
             snprintf(err, errlen, "%s: a scrolling playfield has rows of 2, 4, 8, 16, 32 or 64 lines (\"%s\" has %d) and at most 255 rows", where, pfn, pf_rh);
@@ -820,24 +876,29 @@ static int emit_scene(FILE *c, FILE *h, const jval *a, const char *id, const cha
                      where, pfn, pf_rows * pf_rh, bottom - top);
             return -1;
         }
-        if (speed < 1 || speed > 64) { snprintf(err, errlen, "%s: scroll_speed %d, 1..64 (lines per 16 frames)", where, speed); return -1; }
         if (p->asym && ((top & 1) || pf_rh < 2)) { snprintf(err, errlen, "%s: \"top\" must be even to scroll 40 columns", where); return -1; }
     }
-    if (win == SW_END && scroll != SS_UP && scroll != SS_DOWN) {
-        snprintf(err, errlen, "%s: win \"reach_end\" is for scroll \"up\" or \"down\"; use a goal actor instead", where);
+    if (win == SW_END && scroll != SS_UP && scroll != SS_DOWN && scroll != SS_RIGHT) {
+        snprintf(err, errlen, "%s: win \"reach_end\" is for scroll \"up\", \"down\" or \"right\"; use a goal actor instead", where);
         return -1;
     }
+    int bricks = json_int(a, "bricks", win == SW_BRICKS ? 2 : 0), loop = json_int(a, "loop", 0) != 0;
+    if (bricks && (!pf_rows || scroll || (bricks != 1 && bricks != 2 && bricks != 4 && bricks != 8))) {
+        snprintf(err, errlen, "%s: \"bricks\" is how many columns one has, 1, 2, 4 or 8, in a playfield that does not scroll", where);
+        return -1;
+    }
+    if (loop && scroll != SS_UP && scroll != SS_DOWN) { snprintf(err, errlen, "%s: \"loop\" is for scroll \"up\" or \"down\"", where); return -1; }
     const char *mode = json_str(a, "pf_mode", "reflect");
     char title[7] = { 0 };
     const char *tt = json_str(a, "title", id);
     for (int k = 0; k < 6 && tt[k]; k++) title[k] = (char)toupper((unsigned char)tt[k]);
     fprintf(c, "static const a26_scene scene_%s = {\n    scene_%s_actors, %d, 0x%02X, 0x%02X, %d, 0x%02X, %s, %s, %d, %d, %d,\n"
-               "    %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n    { %d, %d, %d, %d, %d, %d }, \"%s\", %s, %d, %d, %d, %d\n};\n\n",
+               "    %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n    { %d, %d, %d, %d, %d, %d }, \"%s\", %s, %d, %d, %d, %d, %d, %d, %d, %d\n};\n\n",
             id, id, actors->n, json_int(a, "background", 0) & 0xFE, json_int(a, "pf_color", 0x0E) & 0xFE,
             strcmp(mode, "repeat") ? 1 : 0, json_int(a, "pf0", 0) & 0xF0, pf16, pf40, pf_rows, pf_rh, json_int(a, "pf_y", 0),
             top, bottom, json_int(a, "left", 8), json_int(a, "right", 152),
             json_int(a, "lives", 3), win, json_int(a, "hud", 1), next, music, json_int(a, "time", 0), json_int(a, "win_score", 100),
-            sfx[0], sfx[1], sfx[2], sfx[3], sfx[4], sfx[5], title, rules, nrules, players, scroll, speed);
+            sfx[0], sfx[1], sfx[2], sfx[3], sfx[4], sfx[5], title, rules, nrules, players, scroll, speed, screens * 5, bricks, loop, json_int(a, "pits", 0) != 0);
     return 0;
 }
 

@@ -13,6 +13,7 @@ typedef struct {
     const char *name, *label, *desc;
     const char *hero, *enemy, *item;    /* suggested sprites; enemy, item NULL: not used */
     const char *song;
+    int bats, paddles;                  /* 1: the hero can be a bat; it can be played with paddles */
 } maker_game;
 
 typedef struct {
@@ -23,7 +24,7 @@ typedef struct {
     int difficulty;            /* 0 easy, 1 normal, 2 hard */
     int colors;                /* index of maker_colors[] */
     int two;                   /* one or two players together */
-    int paddles;               /* Classic: paddles in place of the joystick */
+    int paddles;               /* paddles in place of the joystick, in games with a ball */
     int save;                  /* best scores in an AtariVox or SaveKey */
     unsigned seed;             /* mazes, ledges and positions */
 } maker_options;

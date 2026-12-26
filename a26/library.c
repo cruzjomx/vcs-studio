@@ -51,6 +51,8 @@ static const lib_sprite sprites[] = {
 
     { "sedan", LIB_ENEMY, 8, 1,
       ".X....X." "XXXXXXXX" "XX..X.XX" "XX.XX.XX" "XX.XX.XX" "XX..X.XX" "XXXXXXXX" ".X....X.", { 0x9A, 0x96 } },
+    { "taxi", LIB_ENEMY, 8, 1,
+      "..XXXX.." "X.XXXX.X" "XXXXXXXX" "X.X..X.X" "..XXXX.." "X.X..X.X" "XXXXXXXX" "X.XXXX.X", { 0x1A, 0x16 } },
     { "ghost", LIB_ENEMY, 8, 2,
       "..XXXX.." ".XXXXXX." "XX.XX.XX" "XXXXXXXX" "XXXXXXXX" "XXXXXXXX" "XX.XX.XX" "X..X..X."
       "..XXXX.." ".XXXXXX." "X.XX.XXX" "XXXXXXXX" "XXXXXXXX" "XXXXXXXX" "XX.XX.XX" ".X..X..X", { 0x48, 0x46 } },

@@ -42,8 +42,9 @@ A26_AMPL = $23
 ; One body line. Write order and the cycle each write ends on:
 ;   symmetric   HMOVE 3 GRP0 8 GRP1 13 COLUP0 18 [COLUBK 23] PF1 23/28
 ;               COLUP1 28/33 PF2 33/38 [COLUPF 43] [ENAM0 ENAM1 ENABL +15]
-;   asymmetric  HMOVE 3 GRP0 8 GRP1 13 COLUP0 18 PF0 23 PF1 28 COLUP1 33
-;               PF2 38 PF0 43 PF1 48 PF2 53   (right half after left)
+;   asymmetric  HMOVE 3 GRP0 8 GRP1 13 PF0 18 PF1 23 COLUP0 28 COLUP1 33
+;               PF2 38 PF0 43 PF1 48 PF2 53   (right half after left; PF1
+;               has to be there before pixel 16, which is cycle 28)
 ; then HMCLR, AUDV0 <- AMPLITUDE, [paddle samples], DEY/BNE.
         MAC A26_BODY_LINE
         sta WSYNC
@@ -53,12 +54,12 @@ A26_AMPL = $23
         sta GRP0                ; 8
         lda #1
         sta GRP1                ; 13
-        lda #2
-        sta COLUP0              ; 18
         lda #13
-        sta PF0                 ; 23 (the HMOVE bar hides pixels 0-7)
+        sta PF0                 ; 18
         lda #3
-        sta PF1                 ; 28
+        sta PF1                 ; 23
+        lda #2
+        sta COLUP0              ; 28 (pixels 8-15 keep the color of the line above)
         lda #4
         sta COLUP1              ; 33
         lda #5

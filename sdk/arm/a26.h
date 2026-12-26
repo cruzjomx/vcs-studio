@@ -116,6 +116,10 @@ void pf_scroll(int dy);
 void pf_rows40(int row, int n, const uint8_t bits[5]);
 /** Loads a 40-column map, 5 bytes per row (wide playfield assets). */
 void pf_load40(const uint8_t *map, int rows, int row_height, int y);
+/** The part of a wider map that begins in column col: rows of `bytes` bytes,
+ *  5 for each 40 columns. Drawing it again with another col scrolls sideways,
+ *  4 pixels at a time. */
+void pf_view40(const uint8_t *map, int bytes, int rows, int row_height, int y, int col);
 /** 1 when screen pixel (x 0..159, row y) is a playfield pixel, in the
  *  current mode (PF0, reflected or repeated right half, or 40 columns). */
 int pf_hit(int x, int y);
@@ -355,7 +359,11 @@ void *a26_extra_ram(int *size);
 /** Behaviors: how an actor moves. */
 enum {
     B_STATIC, B_PLAYER, B_PLAYER_H, B_PLAYER_V, B_PADDLE, B_PATROL_H, B_PATROL_V,
-    B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_PLATFORM, B_MARCH, B_BEHAVIORS
+    B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_PLATFORM, B_MARCH,
+    B_BALL,                    /**< bounces off walls and off the bats, which are the heroes */
+    B_FOLLOW_BALL,             /**< a bat of the computer: up and down after the ball */
+    B_PADDLE_V,                /**< the paddle of its player, up and down */
+    B_BEHAVIORS
 };
 /** Roles: what touching an actor does. R_HERO2 is the second player: right
  *  port, only there in a game for two. */
@@ -365,11 +373,11 @@ enum { R_HERO, R_ENEMY, R_ITEM, R_GOAL, R_DECOR, R_HERO2, R_ROLES };
 enum { PLAYERS_ONE, PLAYERS_COOP, PLAYERS_VERSUS };
 /** Scrolling of a playfield taller than the arena: the camera climbs or
  *  goes down by itself, or follows the hero. */
-enum { SCROLL_NONE, SCROLL_UP, SCROLL_DOWN, SCROLL_FOLLOW };
+enum { SCROLL_NONE, SCROLL_UP, SCROLL_DOWN, SCROLL_FOLLOW, SCROLL_RIGHT, SCROLL_SIDE };
 /** Win rules. */
-enum { WIN_NONE, WIN_COLLECT_ALL, WIN_DESTROY_ALL, WIN_SCORE, WIN_TIME, WIN_GOAL, WIN_END };
+enum { WIN_NONE, WIN_COLLECT_ALL, WIN_DESTROY_ALL, WIN_SCORE, WIN_TIME, WIN_GOAL, WIN_END, WIN_BRICKS };
 /** Shots. */
-enum { SHOT_NONE, SHOT_UP, SHOT_DOWN, SHOT_FACING, SHOT_AIMED };
+enum { SHOT_NONE, SHOT_UP, SHOT_DOWN, SHOT_FACING, SHOT_AIMED, SHOT_RIGHT, SHOT_LEFT };
 /** Scene sounds (indexes of a26_scene.sfx). */
 enum { SND_SHOOT, SND_PICKUP, SND_HIT, SND_DIE, SND_WIN, SND_START, SND_COUNT };
 /** Events passed to on_scene_event(). */
@@ -433,7 +441,11 @@ typedef struct {
     const a26_rule *rules;
     uint8_t nrules;
     uint8_t players;                   /**< PLAYERS_* */
-    uint8_t scroll, scroll_speed;      /**< SCROLL_*, lines per 16 frames */
+    uint8_t scroll, scroll_speed;      /**< SCROLL_*, lines (or pixels) per 16 frames */
+    uint8_t pf_bytes;                  /**< bytes per row of pf40: 5 per screen side by side */
+    uint8_t bricks;                    /**< columns of a brick that the ball breaks; 0: walls do not break */
+    uint8_t loop;                      /**< 1: a level that scrolls by itself starts again at its end */
+    uint8_t pits;                      /**< 1: whoever runs and jumps loses a life at the bottom of the arena */
 } a26_scene;
 extern const a26_scene *const a26_scenes[];
 /** The scene the game starts with ("start": true, or the first one). */

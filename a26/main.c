@@ -567,10 +567,10 @@ static int cmd_make(int argc, char **argv)
         printf("usage: a26 make <name> [--game g] [--hero s] [--enemy s] [--item s] [--levels 1..5]\n"
                "                [--difficulty easy|normal|hard] [--colors night|ocean|forest|lava|dusk]\n"
                "                [--music song|none] [--title TEXT] [--seed n] [--two-players]\n"
-               "                [--save-scores] [--pal] [--out file.bin]\n\nGames:\n");
+               "                [--save-scores] [--paddles] [--pal] [--out file.bin]\n\nGames:\n");
         for (int i = 0; i < maker_games(); i++) printf("  %-10s %s\n", maker_game_get(i)->name, maker_game_get(i)->desc);
         printf("\nGames for a plain cartridge (--cart 4k|8k|16k|32k [--superchip] [--arena 1..3]\n"
-               "[--paddles], in duel and bricks):\n");
+               "[--paddles, in duel and bricks]):\n");
         for (int i = 0; i < classic_games(); i++) if (classic_game_get(i)->makes)
             printf("  %-10s %s (%dk%s)\n", classic_game_get(i)->name, classic_game_get(i)->desc, classic_game_get(i)->min_kb,
                    classic_game_get(i)->superchip ? " with Superchip" : " or more");

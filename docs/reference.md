@@ -59,6 +59,7 @@ The page is made from the header by `make reference`.
 | `void pf_scroll(int dy)` | Scrolls the whole playfield vertically by dy lines (positive = down); uncovered lines are cleared. |
 | `void pf_rows40(int row, int n, const uint8_t bits[5])` | Asymmetric playfield (`playfield = "asymmetric"`): 40 columns, bits[0] bit 7 = column 0. Rows are scanlines, stored in pairs. pf_set/pf_get take columns 0..39; 16-column calls draw the pattern on both halves. |
 | `void pf_load40(const uint8_t *map, int rows, int row_height, int y)` | Loads a 40-column map, 5 bytes per row (wide playfield assets). |
+| `void pf_view40(const uint8_t *map, int bytes, int rows, int row_height, int y, int col)` | The part of a wider map that begins in column col: rows of `bytes` bytes, 5 for each 40 columns. Drawing it again with another col scrolls sideways, 4 pixels at a time. |
 | `int pf_hit(int x, int y)` | 1 when screen pixel (x 0..159, row y) is a playfield pixel, in the current mode (PF0, reflected or repeated right half, or 40 columns). |
 | `int pf_hit_box(int x, int y, int w, int h)` | 1 when any playfield pixel lies inside the box (checked every 4 pixels across and at the top, middle and bottom rows). |
 | `void line_bg(int row, uint8_t color)` | Per-line colors (`line_colors = true`). Without the option they set the whole-screen colors. Header lines between bands keep the last color. |
@@ -230,12 +231,12 @@ A scene asset describes a screen of a game: playfield, colors, actors with a beh
 
 | Declaration | |
 |---|---|
-| `enum { B_STATIC, B_PLAYER, B_PLAYER_H, B_PLAYER_V, B_PADDLE, B_PATROL_H, B_PATROL_V, B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_PLATFORM, B_MARCH, B_BEHAVIORS }` | Behaviors: how an actor moves. |
+| `enum { B_STATIC, B_PLAYER, B_PLAYER_H, B_PLAYER_V, B_PADDLE, B_PATROL_H, B_PATROL_V, B_BOUNCE, B_CHASE, B_RANDOM, B_FALL, B_PLATFORM, B_MARCH, B_BALL, B_FOLLOW_BALL, B_PADDLE_V, B_BEHAVIORS }` | Behaviors: how an actor moves. |
 | `enum { R_HERO, R_ENEMY, R_ITEM, R_GOAL, R_DECOR, R_HERO2, R_ROLES }` | Roles: what touching an actor does. R_HERO2 is the second player: right port, only there in a game for two. |
 | `enum { PLAYERS_ONE, PLAYERS_COOP, PLAYERS_VERSUS }` | Players of a scene: one; one or two together, chosen on the title screen; two against each other. |
-| `enum { SCROLL_NONE, SCROLL_UP, SCROLL_DOWN, SCROLL_FOLLOW }` | Scrolling of a playfield taller than the arena: the camera climbs or goes down by itself, or follows the hero. |
-| `enum { WIN_NONE, WIN_COLLECT_ALL, WIN_DESTROY_ALL, WIN_SCORE, WIN_TIME, WIN_GOAL, WIN_END }` | Win rules. |
-| `enum { SHOT_NONE, SHOT_UP, SHOT_DOWN, SHOT_FACING, SHOT_AIMED }` | Shots. |
+| `enum { SCROLL_NONE, SCROLL_UP, SCROLL_DOWN, SCROLL_FOLLOW, SCROLL_RIGHT, SCROLL_SIDE }` | Scrolling of a playfield taller than the arena: the camera climbs or goes down by itself, or follows the hero. |
+| `enum { WIN_NONE, WIN_COLLECT_ALL, WIN_DESTROY_ALL, WIN_SCORE, WIN_TIME, WIN_GOAL, WIN_END, WIN_BRICKS }` | Win rules. |
+| `enum { SHOT_NONE, SHOT_UP, SHOT_DOWN, SHOT_FACING, SHOT_AIMED, SHOT_RIGHT, SHOT_LEFT }` | Shots. |
 | `enum { SND_SHOOT, SND_PICKUP, SND_HIT, SND_DIE, SND_WIN, SND_START, SND_COUNT }` | Scene sounds (indexes of a26_scene.sfx). |
 | `enum { EV_START, EV_PICKUP, EV_HIT, EV_DIE, EV_WIN, EV_GAME_OVER, EV_GOAL, EV_SHOOT, EV_TOUCH, EV_TICK }` | Events passed to on_scene_event(). |
 
@@ -297,7 +298,11 @@ typedef struct {
     const a26_rule *rules;
     uint8_t nrules;
     uint8_t players;                   /* PLAYERS_* */
-    uint8_t scroll, scroll_speed;      /* SCROLL_*, lines per 16 frames */
+    uint8_t scroll, scroll_speed;      /* SCROLL_*, lines (or pixels) per 16 frames */
+    uint8_t pf_bytes;                  /* bytes per row of pf40: 5 per screen side by side */
+    uint8_t bricks;                    /* columns of a brick that the ball breaks; 0: walls do not break */
+    uint8_t loop;                      /* 1: a level that scrolls by itself starts again at its end */
+    uint8_t pits;                      /* 1: whoever runs and jumps loses a life at the bottom of the arena */
 } a26_scene;
 ```
 

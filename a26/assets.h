@@ -30,7 +30,7 @@ extern const char *const scene_behaviors[], *const scene_roles[], *const scene_w
 int rule_needs_who(int when);
 int rule_needs_n(int when);
 int rule_needs_target(int act);
-enum { SCENES_ANY = 1, SCENES_SCROLL = 2, SCENES_SAVE = 4 };
+enum { SCENES_ANY = 1, SCENES_SCROLL = 2, SCENES_SAVE = 4, SCENES_SIDE = 8, SCENES_BALL = 16 };
 int project_has_scenes(const char *dir);
 int config_write(const char *path, const a26_project *p);
 

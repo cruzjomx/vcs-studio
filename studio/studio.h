@@ -51,7 +51,9 @@ typedef struct {
     uint8_t bg, pf_color;
     int reflect, pf0, pf_y, top, bottom, left, right, lives, win, win_score, time, hud, walls, start;
     int players, scroll, scroll_speed, save_scores;
-    int view;                  /* editor only: first map line shown, -1 = where the scene starts */
+    char screens[8][64];       /* playfields side by side, in the scenes that scroll sideways */
+    int nscreens, bricks, loop, pits;
+    int view;                  /* editor only: first map line (or pixel, sideways) shown, -1 = where the scene starts */
     int nactors, sel;
     scene_actor actors[MAX_ACTORS];
     int nrules;

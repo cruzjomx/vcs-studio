@@ -130,7 +130,7 @@ awk '/^```c/ {on=1; next} /^```/ {on=0} on' "$ROOT/docs/tutorials/07-boss.md" > 
 (cd "$TMP/siege" && "$A26" check --scene boss --frames 900 | grep -q "262..262")
 
 # the game maker: every kind of game, first and last level, up to the .bin
-for g in maze invaders platform catch hunt survive river climb duel crossing; do
+for g in maze invaders platform catch hunt survive river climb duel crossing pong bricks race run flight; do
     (cd "$TMP" && "$A26" make "mk_$g" --game "$g" --levels 5 --difficulty hard --out "mk_$g.bin" > /dev/null)
     test "$(wc -c < "$TMP/mk_$g.bin")" -eq 32768
     for l in level1 level5; do
@@ -139,10 +139,30 @@ for g in maze invaders platform catch hunt survive river climb duel crossing; do
         if grep -q "too slow" "$TMP/mk.log"; then cat "$TMP/mk.log"; exit 1; fi
     done
 done
-for g in maze invaders platform catch hunt survive river climb crossing; do
+for g in maze invaders platform catch hunt survive river climb crossing bricks race run flight; do
     (cd "$TMP" && "$A26" make "mk2_$g" --game "$g" --difficulty hard --two-players --save-scores > /dev/null)
     (cd "$TMP/mk2_$g" && "$A26" check --scene level3 --frames 400 > ../mk.log) || { cat "$TMP/mk.log"; exit 1; }
 done
+# games with a ball, and levels of several screens side by side, played
+cc -O2 -I"$ROOT/emu" "$ROOT/tests/scene_test.c" "$ROOT/emu/libemu.a" -lunicorn -lm -o "$TMP/scene_test"
+for o in "pong" "bricks" "pong --paddles --two-players" "bricks --paddles" "bricks --paddles --pal" "run --pal" "flight --pal" "race --pal"; do
+    set -- $o; g=$1; shift
+    rm -rf "$TMP/play"
+    (cd "$TMP" && "$A26" make play --game "$g" "$@" > /dev/null && cd play && "$A26" check --frames 400 > ../mk.log) || { cat "$TMP/mk.log"; exit 1; }
+    case "$o" in pong|bricks) "$TMP/scene_test" ball "$TMP/play" 6000;; esac
+done
+for s in 1 2 3; do
+    rm -rf "$TMP/play"
+    (cd "$TMP" && "$A26" make play --game run --seed $s > /dev/null)
+    for l in 1 2 3; do
+        (cd "$TMP/play" && "$A26" build --scene level$l > /dev/null)
+        "$TMP/scene_test" run "$TMP/play" $l
+    done
+done
+says() { (cd "$TMP/play" && "$A26" build 2>&1 || true) | grep -q "$1" || { echo "no message: $1"; exit 1; }; }
+sed -i 's/"land1_1", //; s/, "land1_3"//' "$TMP/play/assets/level1.json"; says '"screens" lists 2 to 8'
+sed -i 's/"screens": \["land1_2"/"screens": ["land1_2", "nowhere"/' "$TMP/play/assets/level1.json"; says 'no playfield asset "nowhere"'
+sed -i 's/"asymmetric"/"symmetric"/' "$TMP/play/project.toml"; says '40 columns'
 # a shot below a formation: visible, and not copied like the sprites above
 (cd "$TMP/mk_invaders" && "$A26" build --scene level1 > /dev/null)
 "$TMP/emu_test" "$TMP/mk_invaders/build/mk_invaders.bin" --frames 95 --input 60 80 R - --input 85 88 F - \

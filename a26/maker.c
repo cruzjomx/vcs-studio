@@ -20,16 +20,21 @@
 #include "pftemplates.h"
 
 static const maker_game games[] = {
-    { "maze", "Maze", "Collect everything in the maze, keep away from the guards", "smiley", "ghost", "gem", "happy" },
-    { "invaders", "Invaders", "Shoot the formation before it lands", "ship", "invader", NULL, "tension" },
-    { "platform", "Platform", "Run and jump from ledge to ledge to get everything", "runner", "slime", "coin", "adventure" },
-    { "catch", "Catch", "Catch what falls, let the bad ones go by", "basket", "bomb", "apple", "happy" },
-    { "hunt", "Hunt", "Shoot the enemies that come after you", "wizard", "bat", NULL, "tension" },
-    { "survive", "Survive", "Stay alive among bouncing rocks until time runs out", "astronaut", "rock", NULL, "space" },
-    { "river", "River", "Fly up the river, shoot what comes and mind the banks (scrolls)", "jet", "saucer", "star", "tension" },
-    { "climb", "Climb", "Jump from ledge to ledge up a tower three screens high (scrolls)", "cat", "spider", "coin", "adventure" },
-    { "duel", "Duel", "Two players, one arena: the first to five hits wins", "tank", NULL, NULL, "tension" },
-    { "crossing", "Crossing", "Cross the traffic and get home", "frog", "truck", "house", "adventure" },
+    { "maze", "Maze", "Collect everything in the maze, keep away from the guards", "smiley", "ghost", "gem", "happy", 0, 0 },
+    { "invaders", "Invaders", "Shoot the formation before it lands", "ship", "invader", NULL, "tension", 0, 0 },
+    { "platform", "Platform", "Run and jump from ledge to ledge to get everything", "runner", "slime", "coin", "adventure", 0, 0 },
+    { "catch", "Catch", "Catch what falls, let the bad ones go by", "basket", "bomb", "apple", "happy", 0, 0 },
+    { "hunt", "Hunt", "Shoot the enemies that come after you", "wizard", "bat", NULL, "tension", 0, 0 },
+    { "survive", "Survive", "Stay alive among bouncing rocks until time runs out", "astronaut", "rock", NULL, "space", 0, 0 },
+    { "river", "River", "Fly up the river, shoot what comes and mind the banks (scrolls)", "jet", "saucer", "star", "tension", 0, 0 },
+    { "climb", "Climb", "Jump from ledge to ledge up a tower three screens high (scrolls)", "cat", "spider", "coin", "adventure", 0, 0 },
+    { "duel", "Duel", "Two players, one arena: the first to five hits wins", "tank", NULL, NULL, "tension", 0, 0 },
+    { "crossing", "Crossing", "Cross the traffic and get home", "frog", "truck", "house", "adventure", 0, 0 },
+    { "pong", "Pong", "One ball and two bats: play the computer or a friend", "paddle", "paddle", NULL, "", 1, 1 },
+    { "bricks", "Bricks", "Break the wall, brick by brick; each level has another one", "bat-wide", NULL, NULL, "", 1, 1 },
+    { "race", "Race", "An endless road: hold on among the traffic until the time runs out", "car", "taxi", NULL, "tension", 0, 0 },
+    { "run", "Run", "Run and jump to the right over pits and guards, up to eight screens", "runner", "slime", "coin", "adventure", 0, 0 },
+    { "flight", "Flight", "Fly along the cave, shoot what comes and get to the end", "bird", "bat", "star", "space", 0, 0 },
 };
 
 const char *const maker_difficulties[] = { "easy", "normal", "hard", NULL };
@@ -132,6 +137,7 @@ typedef struct {
     int rows;                  /* visible lines */
     int hh, eh, ih;            /* sprite heights */
     int nact, nrule;
+    int human;                 /* pong: a friend has the other bat */
     int beside;                /* where the second player starts */
     char dir[1100];
 } ctx;
@@ -153,7 +159,7 @@ static void scene_head(ctx *c, const char *win, int top, int bottom, int left, i
     if (playfield) fprintf(c->f, "  \"playfield\": \"%s\",\n  \"pf_y\": %d,\n", playfield, pf_y);
     fprintf(c->f, "  \"top\": %d,\n  \"bottom\": %d,\n  \"left\": %d,\n  \"right\": %d,\n  \"lives\": %d,\n  \"win\": \"%s\",\n",
             top, bottom, left, right, 5 - c->o->difficulty, win);
-    if (!strcmp(games[c->o->game].name, "duel")) fprintf(c->f, "  \"players\": \"versus\",\n");
+    if (!strcmp(games[c->o->game].name, "duel") || !strcmp(games[c->o->game].name, "pong")) fprintf(c->f, "  \"players\": \"versus\",\n");
     else if (c->o->two) fprintf(c->f, "  \"players\": \"coop\",\n");
     if (c->o->save && !c->level) fprintf(c->f, "  \"save_scores\": true,\n");
     if (c->o->song[0]) fprintf(c->f, "  \"music\": \"song\",\n");
@@ -435,10 +441,211 @@ static int make_duel(ctx *c)
     return 0;
 }
 
+/* ---- games with a ball ------------------------------------------------------- */
+static int ball_sprite(ctx *c)
+{
+    char path[1400];
+    snprintf(path, sizeof path, "%s/assets/ball.json", c->dir);
+    FILE *f = fopen(path, "w");
+    if (!f) return -1;
+    fprintf(f, "{\n  \"type\": \"sprite\",\n  \"name\": \"ball\",\n  \"width\": 4,\n  \"color\": \"0x0E\",\n"
+               "  \"frames\": [[ \"XXXX....\", \"XXXX....\", \"XXXX....\", \"XXXX....\" ]]\n}\n");
+    return fclose(f);
+}
+
+static int make_pong(ctx *c)
+{
+    static const char *const left[] = { "player_v", "paddle_v" };
+    uint64_t rows[64] = { 0 };
+    int n = 20, mid = 14 + 80 - c->hh / 2;
+    char pf[24], ex[64];
+    /* the ends of the court and its middle line, which the ball does not see */
+    rows[0] = rows[n - 1] = 0xFFFF;
+    for (int r = 2; r < n - 1; r += 2) rows[r] = c->level % 3 == 1 ? 0x0003 : c->level % 3 == 2 ? (r % 4 ? 0x0001 : 0x0006) : 0x0001;
+    snprintf(pf, sizeof pf, "court%d", c->level + 1);
+    if (ball_sprite(c) || map(c, pf, rows, n, 8)) return -1;
+    scene_head(c, "score", 22, 166, 4, 156, pf, 14);
+    fprintf(c->f, "  \"walls\": false,\n  \"win_score\": %d,\n", 5 * (c->level + 1));
+    actor(c, "hero", "hero", left[c->o->paddles], "hero", 14, mid, 2, "");
+    if (c->human) actor(c, "hero2", "enemy", left[c->o->paddles], "hero2", 138, mid, 2, "");
+    else actor(c, "hero2", "enemy", "follow_ball", "hero2", 138, mid, 1 + (c->hard > 2), "");
+    snprintf(ex, sizeof ex, ", \"points\": 1");
+    actor(c, "ball", "ball", "ball", "decor", 78, 92, 1 + (c->hard > 1), ex);
+    return 0;
+}
+
+/* Bricks of four columns, the last one empty: nothing hides where they end. */
+static int make_bricks(ctx *c)
+{
+    static const char *const walls[5][6] = {
+        { "XXXXXXXX", "XXXXXXXX", "XXXXXXXX", "XXXXXXXX", "", "" },
+        { "X.X.X.X.", ".X.X.X.X", "X.X.X.X.", ".X.X.X.X", "X.X.X.X.", ".X.X.X.X" },
+        { "...XX...", "..XXXX..", ".XXXXXX.", "XXXXXXXX", "XXXXXXXX", "" },
+        { "XXXXXXXX", "X......X", "X.XXXX.X", "X.XXXX.X", "X......X", "XXXXXXXX" },
+        { "XX.XX.XX", "XX.XX.XX", "XX.XX.XX", "XX.XX.XX", "XX.XX.XX", "XX.XX.XX" },
+    };
+    uint64_t rows[64] = { 0 };
+    char pf[24], path[1400];
+    for (int r = 0; r < 6; r++)
+        for (int k = 0; k < 8 && walls[c->level % 5][r][k]; k++)
+            if (walls[c->level % 5][r][k] == 'X') rows[r] |= (uint64_t)0xE << (32 - k * 4);
+    snprintf(pf, sizeof pf, "wall%d", c->level + 1);
+    snprintf(path, sizeof path, "%s/assets/%s.json", c->dir, pf);
+    if (ball_sprite(c) || pft_write_json(path, pf, 1, rows, 6, 8)) return -1;
+    scene_head(c, "clear_bricks", 14, c->rows - 14, 16, 144, pf, 38);
+    fprintf(c->f, "  \"bricks\": 4,\n");
+    actor(c, "hero", "hero", c->o->paddles ? "paddle" : "player_h", "hero", 72, c->rows - 24, 2 + (c->o->difficulty < 2), "");
+    actor(c, "ball", "ball", "ball", "decor", 78, 100, 2 + c->hard / 2, ", \"points\": 5");
+    rule(c, "\"when\": \"score\", \"n\": 500, \"do\": \"add_lives\", \"value\": 1");
+    return 0;
+}
+
+/* The road is 50 rows; the last ten are like the first ten, so it can go back
+ * to the beginning and nobody sees it. */
+static int make_race(ctx *c)
+{
+    uint64_t rows[64] = { 0 };
+    int n = 50, bank = 3, cars = 3 + c->hard;
+    char pf[24], nm[24], ex[96];
+    for (int r = 0; r < n; r++) {
+        if (r < 40) { bank += rnd(3) - 1; if (bank < 2) bank = 2; if (bank > 5) bank = 5; }
+        rows[r] = r < 40 ? (0xFFFF & ~(0xFFFFu >> bank)) | (r & 1) : rows[r - 40];
+    }
+    snprintf(pf, sizeof pf, "road%d", c->level + 1);
+    if (map(c, pf, rows, n, 16)) return -1;
+    scene_head(c, "time", 14, 174, 38, 122, pf, 0);
+    fprintf(c->f, "  \"walls\": false,\n  \"pf0\": \"0xC0\",\n  \"time\": %d,\n  \"scroll\": \"up\",\n  \"scroll_speed\": %d,\n  \"loop\": true,\n", 30 + 5 * c->level, 20 + 6 * c->hard);
+    c->beside = 24;
+    actor(c, "hero", "hero", "player", "hero", 60, n * 16 - 34, 2, "");
+    if (cars > 6) cars = 6;
+    for (int i = 0; i < cars; i++) {
+        static const int lane[6] = { 42, 102, 62, 90, 74, 50 };
+        snprintf(nm, sizeof nm, "car%d", i + 1);
+        snprintf(ex, sizeof ex, ", \"respawn\": true, \"color\": \"0x%02X\"", (0x18 + i * 0x20) & 0xFE);
+        actor(c, nm, "enemy", "fall", "enemy", lane[i], n * 16 - 150 + (i * 47) % 100, 1 + (i % 3 == 2) + (c->hard > 3 && !i), ex);
+    }
+    rule(c, "\"when\": \"every\", \"n\": 1, \"do\": \"add_score\", \"value\": 10");
+    return 0;
+}
+
+/* ---- levels of several screens side by side ---------------------------------- */
+static int screens(ctx *c, const char *name, char cell[32][321], int n, int nrows, int row_height)
+{
+    uint64_t rows[64];
+    char path[1400], pf[32];
+    for (int s = 0; s < n; s++) {
+        for (int r = 0; r < nrows; r++) {
+            rows[r] = 0;
+            for (int x = 0; x < 40; x++) rows[r] = rows[r] << 1 | (cell[r][s * 40 + x] == 'X');
+        }
+        snprintf(pf, sizeof pf, "%s%d_%d", name, c->level + 1, s + 1);
+        snprintf(path, sizeof path, "%s/assets/%s.json", c->dir, pf);
+        if (pft_write_json(path, pf, 1, rows, nrows, row_height)) return -1;
+    }
+    return 0;
+}
+
+static void screens_list(ctx *c, const char *name, int n)
+{
+    fprintf(c->f, "  \"screens\": [");
+    for (int s = 0; s < n; s++) fprintf(c->f, "%s\"%s%d_%d\"", s ? ", " : "", name, c->level + 1, s + 1);
+    fprintf(c->f, "],\n");
+}
+
+static int make_run(ctx *c)
+{
+    static char g[32][321];
+    int n = 3 + c->level, wide, x = 12, rows = 20, items = 0, guards = 0, most_items, most_guards;
+    char nm[24];
+    struct { int x, y, kind; } at[24];
+    if (n > 8) n = 8;
+    wide = n * 40;
+    most_items = 11 - c->o->two;
+    most_guards = c->hard > 4 ? 7 : 3 + c->hard;
+    memset(g, '.', sizeof g);
+    for (int k = 0; k < wide; k++) g[rows - 1][k] = g[rows - 2][k] = 'X';
+    /* a piece of ground, and then a pit, a wall to jump over or a ledge with something on it */
+    while (x < wide - 20) {
+        int kind = rnd(4), pit = kind == 0, room = (wide - x) / (most_items + most_guards - items - guards + 1);
+        if (kind == 0) {
+            int w = 4 + rnd(2);
+            for (int k = 0; k < w; k++) g[rows - 1][x + k] = g[rows - 2][x + k] = '.';
+            x += w;
+        } else if (kind == 1) {
+            int h = 1 + rnd(2);
+            for (int r = 0; r < h; r++) g[rows - 3 - r][x] = g[rows - 3 - r][x + 1] = 'X';
+            x += 2;
+        } else {
+            int w = 7 + rnd(4), up = 3 + (kind == 3);
+            for (int k = 0; k < w; k++) g[rows - 2 - up][x + k] = 'X';
+            if (items < most_items) { at[items + guards].x = (x + w / 2) * 4 - 4; at[items + guards].y = rows - 2 - up; at[items++ + guards].kind = 0; }
+            if (kind == 3 && x + w + 9 < wide - 16) for (int k = 0; k < 6; k++) g[rows - 2 - 7][x + w + 1 + k] = 'X';
+            x += w;
+        }
+        int flat = 5 + rnd(4) + (room > 14 ? 3 : 0);
+        if (guards < most_guards && flat > 6 && x > 28 && !pit) { at[items + guards].x = (x + flat / 2) * 4; at[items + guards].y = rows - 2; at[items + guards++].kind = 1; }
+        else if (items < most_items && x > 20) { at[items + guards].x = (x + flat / 2) * 4 - 4; at[items + guards].y = rows - 4; at[items++ + guards].kind = 0; }        /* in the air */
+        x += flat;
+    }
+    if (screens(c, "land", g, n, rows, 8)) return -1;
+    scene_head(c, "goal", 14, 174, 8, 152, NULL, 0);
+    fprintf(c->f, "  \"pf_y\": 14,\n  \"scroll\": \"follow_side\",\n  \"pits\": true,\n");
+    screens_list(c, "land", n);
+    actor(c, "hero", "hero", "platform", "hero", 16, 14 + (rows - 2) * 8 - c->hh, 1, "");
+    for (int i = 0, a = 0, b = 0; i < items + guards; i++) {
+        int y = 14 + at[i].y * 8;
+        if (at[i].kind) { snprintf(nm, sizeof nm, "guard%d", ++a); actor(c, nm, "enemy", "patrol_h", "enemy", at[i].x, y - c->eh, 1, ", \"points\": 25"); }
+        else { snprintf(nm, sizeof nm, "item%d", ++b); actor(c, nm, "item", "static", "item", at[i].x, y - c->ih, 1, ""); }
+    }
+    actor(c, "home", "goal", "static", "goal", wide * 4 - 28, 14 + (rows - 2) * 8 - sprite_height("flag"), 1, "");
+    return 0;
+}
+
+static int make_flight(ctx *c)
+{
+    static char g[32][321];
+    int n = 4 + c->level, wide, rows = 20, up = 2, down = 2, count = 0;
+    char nm[24], ex[96];
+    if (n > 6) n = 6;
+    wide = n * 40;
+    memset(g, '.', sizeof g);
+    for (int k = 0; k < wide; k++) {
+        if (k % 4 == 0 && k > 32) {
+            up += rnd(3) - 1; down += rnd(3) - 1;
+            if (up < 1) up = 1;
+            if (down < 1) down = 1;
+            if (up > 6) up = 6;
+            if (down > 6) down = 6;
+        }
+        for (int r = 0; r < up; r++) g[r][k] = 'X';
+        for (int r = 0; r < down; r++) g[rows - 1 - r][k] = 'X';
+    }
+    if (screens(c, "cave", g, n, rows, 8)) return -1;
+    scene_head(c, "reach_end", 14, 174, 8, 152, NULL, 0);
+    fprintf(c->f, "  \"pf_y\": 14,\n  \"scroll\": \"right\",\n  \"scroll_speed\": %d,\n", 8 + 2 * c->hard);
+    screens_list(c, "cave", n);
+    c->beside = 0;
+    actor(c, "hero", "hero", "player", "hero", 24, 88, 1 + (c->o->difficulty < 2), ", \"shoot\": \"right\"");
+    int step = (wide * 4 - 240) / (21 - c->o->two);
+    if (step < 60 + 12 * c->o->two) step = 60 + 12 * c->o->two;         /* what the ARM draws while it scrolls */
+    for (int x = 176; x < wide * 4 - 40 && c->nact < 23; x += step) {
+        int col = x / 4, top = 0, bot = rows - 1, y;
+        while (g[top][col] == 'X' || g[top][col + 2] == 'X') top++;
+        while (g[bot][col] == 'X' || g[bot][col + 2] == 'X') bot--;
+        y = 14 + (top + 1 + rnd(bot - top - 1)) * 8;
+        if (++count % 4 == 0) { snprintf(nm, sizeof nm, "item%d", count / 4); actor(c, nm, "item", "static", "item", x, y, 1, ", \"points\": 50"); continue; }
+        snprintf(nm, sizeof nm, "enemy%d", count - count / 4);
+        snprintf(ex, sizeof ex, ", \"points\": 25, \"sx\": -16%s", c->hard > 1 && count % 3 == 0 ? ", \"shoot\": \"left\", \"fire_rate\": 4" : "");
+        actor(c, nm, "enemy", count % 3 == 1 ? "patrol_v" : "patrol_h", "enemy", x, y, 1, ex);
+    }
+    return 0;
+}
+
 /* ---- the project ------------------------------------------------------------- */
 int maker_create(const char *dir, const maker_options *o, a26_project *p, char *err, size_t errlen)
 {
-    static int (*const make[])(ctx *) = { make_maze, make_invaders, make_platform, make_catch, make_hunt, make_survive, make_river, make_climb, make_duel, make_crossing };
+    static int (*const make[])(ctx *) = { make_maze, make_invaders, make_platform, make_catch, make_hunt, make_survive, make_river, make_climb, make_duel, make_crossing,
+                                              make_pong, make_bricks, make_race, make_run, make_flight };
     const maker_game *g = maker_game_get(o->game);
     char path[1200];
     if (!g) { snprintf(err, errlen, "no such game"); return -1; }
@@ -456,6 +663,15 @@ int maker_create(const char *dir, const maker_options *o, a26_project *p, char *
             snprintf(err, errlen, "no sprite named \"%s\" in the library (a26 library list)", want[i][1]);
             return -1;
         }
+    if (!strcmp(g->name, "run") && lib_write("sprite", "flag", "goal", 0, dir)) { snprintf(err, errlen, "cannot write the sprites"); return -1; }
+    if (!strcmp(g->name, "bricks") && !strcmp(o->hero, "bat-wide")) {
+        /* the bat, twice as wide */
+        snprintf(path, sizeof path, "%s/assets/hero.json", dir);
+        char *t = file_read(path, NULL), *at = t ? strstr(t, "\"frames\"") : NULL;
+        FILE *f = at ? fopen(path, "w") : NULL;
+        if (f) { fprintf(f, "%.*s\"nusiz\": 5,\n  \"width\": 16,\n  %s", (int)(at - t), t, at); fclose(f); }
+        free(t);
+    }
     static const char *const snd[] = { "shoot", "pickup", "hit", "die", "win", "start" };
     for (int i = 0; i < 6; i++) if (lib_write("sfx", snd[i], snd[i], 0, dir)) { snprintf(err, errlen, "cannot write the sounds"); return -1; }
     if (o->song[0] && lib_write("song", o->song, "song", 0, dir)) { snprintf(err, errlen, "no song named \"%s\" in the library", o->song); return -1; }
@@ -464,7 +680,15 @@ int maker_create(const char *dir, const maker_options *o, a26_project *p, char *
     memset(&c, 0, sizeof c);
     maker_options own = *o;
     int duel = !strcmp(g->name, "duel");
-    if (duel) own.two = own.save = 0;           /* always two; nothing to keep */
+    int pong = !strcmp(g->name, "pong");
+    c.human = own.two;
+    if (duel || pong) own.two = own.save = 0;   /* always two; nothing to keep */
+    if (o->paddles && !g->paddles) { snprintf(err, errlen, "paddles are for pong and bricks"); return -1; }
+    /* 40 columns: bricks that break one by one, and levels wider than the
+     * screen. They leave few bytes for lines, and the paddle takes one each. */
+    int wide = !strcmp(g->name, "bricks") || !strcmp(g->name, "run") || !strcmp(g->name, "flight");
+    int most = !wide ? 255 : o->paddles ? 180 : 192;
+    if (p->lines > most) p->lines = most;
     o = &own;
     c.o = o;
     c.beside = 16;
@@ -488,6 +712,10 @@ int maker_create(const char *dir, const maker_options *o, a26_project *p, char *
     p->user_display = 0;
     p->missiles = 1;
     p->asym = p->line_colors = 0;
+    if (wide) { p->asym = 1; p->missiles = 0; }
+    if (pong) p->missiles = 0;                  /* room for two paddles */
+    strcpy(p->controllers, o->paddles ? "paddles" : "joystick");
+    p->paddles = pong && c.human ? 2 : 1;
     p->max_sprites = 18;
     snprintf(path, sizeof path, "%s/project.toml", dir);
     if (project_save(path, p)) { snprintf(err, errlen, "cannot write %s", path); return -1; }

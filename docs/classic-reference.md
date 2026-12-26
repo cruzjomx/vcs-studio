@@ -47,8 +47,24 @@ Coordinates: x 0..159, y 0..87. Player 0 and missile 0 share the color, and so d
 | `missile_draw(m, x, y, h)` | Shows missile m (0 or 1), h units high. |
 | `missile_hide(m)` | Takes missile m out of the screen. |
 | `missile_color(m, c)` | Color of missile m on the lines without its player. |
+| `player_color(p, c)` | Color of player p, when there is a playfield of 32 columns: with one, the players and their missiles have one color each, instead of one per row. |
 | `ball_draw(x, y, h)` | Shows the ball, h units high. pf_mode() sets its width. |
 | `ball_hide()` | Takes the ball out of the screen. |
+
+## Lanes
+
+Seven things more at once: the screen is cut in seven lanes, from 0 at the top to 6, and each one has a drawing of its own, of up to 10 rows and three copies. Naming lane_draw() in the game chooses this picture: player 0, missile 0 and the ball go anywhere, and the lanes take the place of player 1 and missile 1.
+
+| Call | |
+|---|---|
+| `lane_draw(n, id, x)` | Shows drawing `id` in lane n (0 to 6) at x. |
+| `lane_size_set(n, s)` | Copies and width in lane n: a SIZE_ value. Adding LANE_LEFT it looks to the left. |
+| `lane_hide(n)` | Leaves lane n empty. |
+| `LANES` | how many there are |
+| `LANE_HEIGHT` | units of y from a lane to the next one |
+| `LANE_LEFT` | for lane_size_set(): looks to the left |
+| `lane_bottom(n)` | y of the last row of the drawing in lane n. |
+| `lane_at(y)` | The lane at height y, 7 in the ground below them. |
 
 ## Collisions
 
@@ -80,6 +96,8 @@ Not zero = yes. p is 0 for the left port, 1 for the right one.
 | `joy_up(p)` | Up. |
 | `fire(p)` | The button is down. |
 | `fire_pressed(p)` | The button was pressed in this frame. |
+| `paddle(p)` | Where paddle p (0 or 1, both in the left port) points: 0 at the left end to 174 at the right end. Naming it in the game makes the picture read the paddles; paddle(1) reads both. Their buttons are also fire(0) and fire(1). |
+| `paddle_fire(p)` | The button of paddle p is down. |
 | `switch_reset()` | GAME RESET is pressed. |
 | `switch_select()` | GAME SELECT is pressed. |
 | `switch_bw()` | The TV TYPE switch is in B/W. |
@@ -101,6 +119,7 @@ Not zero = yes. p is 0 for the left port, 1 for the right one.
 | `PF_PRIORITY` | the playfield covers them |
 | `pf_hit(x, y)` | Not zero if there is playfield under the point x, y. |
 | `pf_copy(id)` | Copies a playfield to the Superchip and shows the copy: pf_set() and pf_reset() can change it. |
+| `pf_copy(id)` |  |
 | `pf_set(x, y)` | Draws the block at the point x, y (and its mirror image). |
 | `pf_reset(x, y)` | Removes the block at the point x, y (and its mirror image). |
 
