@@ -233,7 +233,7 @@ static void classic_error(const char *l)
     while ((on = strstr(on, " on line ")) && sscanf(on, " on line %d of %299[^ (]", &line, file) != 2) on++;
     if (!on) { fprintf(stderr, "%s\n", l); return; }
     snprintf(msg, sizeof msg, "%.*s", (int)(on - l), l);
-    if (strstr(msg, "expected ") && strlen(msg) > 90)       /* the whole grammar */
+    if (strstr(msg, "Syntax error: expected "))       /* the whole grammar */
         snprintf(msg, sizeof msg, "Syntax error: something is missing or not allowed here; look also at the end of the line before (a ; or a parenthesis)");
     fprintf(stderr, "%s:%d: error: %s\n", file, line, msg);
 }
@@ -527,7 +527,7 @@ static int cmd_export(int argc, char **argv)
 /* a26 library list | add sprite|sfx|song <name> [--as n] */
 static int cmd_library(int argc, char **argv, int in_project)
 {
-    static const char *const groups[] = { "heroes", "enemies", "items", "others" };
+    static const char *const groups[] = { "heroes", "enemies", "items", "others", "bats" };
     if (argc < 2 || !strcmp(argv[1], "list")) {
         printf("Ready-made assets (a26 library add sprite|sfx|song <name> [--as name]):\n");
         for (int g = 0; g < LIB_GROUPS; g++) {

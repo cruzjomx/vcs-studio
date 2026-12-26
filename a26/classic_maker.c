@@ -19,7 +19,7 @@
 static const classic_game games[] = {
     { "blank", "Empty", "One thing to move and one to touch, in 40 lines of C", "smiley", NULL, "gem", "", 4, 0, 0 },
     { "catch", "Catch", "Catch what falls, let the bad ones go by", "basket", "bomb", "apple", "", 4, 0, 1 },
-    { "shooter", "Shooter", "Three invaders at a time, one shot each side", "ship", "invader", NULL, "", 4, 0, 1 },
+    { "shooter", "Shooter", "Three invaders at a time, shields, and wave after wave", "ship", "invader", NULL, "", 4, 0, 1 },
     { "duel", "Duel", "One ball and two players; SELECT: the computer or a friend", "paddle", "paddle", NULL, "", 4, 0, 1 },
     { "climber", "Climber", "Jump from ledge to ledge, take the treasure, mind the enemy", "runner", "bat", "coin", "adventure", 8, 0, 1 },
     { "maze", "Maze", "Four rooms, a treasure in each one and a ghost", "knight", "ghost", "gem", "tension", 8, 0, 1 },

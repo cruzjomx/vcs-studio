@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=VCS Studio
-Comment=Atari 2600 development in C (CDFJ, AtariVox)
+Comment=Atari 2600 development in C (4K to 32K, CDFJ, AtariVox)
 Exec=vcs-studio
 Terminal=false
 Categories=Development;IDE;

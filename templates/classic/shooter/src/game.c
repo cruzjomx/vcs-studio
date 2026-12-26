@@ -134,7 +134,8 @@ void on_vblank()
         sfx_play(SFX_SHOOT);
     }
 
-    /* the shot of the wave: it falls from one of the living */
+    /* the shot of the wave. A missile has the copies of its player, so every
+     * living invader shoots at the same time */
     if (obj_y[3] < 88) {
         if (hit_missile1_player0()) lose_life();
         else if (hit_missile1_pf()) missile_hide(1);

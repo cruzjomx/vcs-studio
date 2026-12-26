@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.0.0 - 2026-12-26
+
+**VCS Studio Classic**: games for plain cartridges, without an ARM. VCS Studio starts with a menu that asks for the kind of cartridge.
+
+- **4K, 8K (F8), 16K (F6) and 32K (F4)**, with 128 bytes of RAM or 256 with Superchip. The size is a setting of the project.
+- **A kernel and a C library for the 6507** (sdk/classic): two players with a color per line, two missiles, ball, a playfield of 32 x 22 blocks with a color per row, score with lives or for two players, texts, effects, two-voice songs, collisions, AtariVox phrases and the best score in a SaveKey. What a game does not use takes no room.
+- **Six games made with clicks** (catch, shooter, duel, climber, maze, bricks), with three arenas each, written in readable C; the preview is the cartridge, running. `a26 make --cart 4k`, `a26 new --cart 4k`.
+- The editors, the library and the commands work with both kinds of projects. New: row colors and margins in playfields, the text asset.
+- `a26 check` measures the time of the 6507, the RAM, the stack and the room in each bank.
+- Messages of cc2600 give the file and the line, and VCS Studio jumps there; hints for the usual mistakes.
+- **Guide of Classic**, a table to choose a cartridge, a tutorial from 4K to 8K, and a reference of every function.
+
+Everything else:
+
+- The emulator has the Superchip, and the reads that the 6507 does when an index crosses a page.
+- New PAL projects get PAL colors.
+- *Start menu* in the project panel; recent games whose folder is gone are not listed.
+- A second joystick works in the built-in player although there is an AtariVox in the port.
+- Two sprites more in the library: paddle, bat-wide.
+- Fixed: the mouse wheel did not scroll the code past the cursor.
+- Fixed: a plain cartridge loaded after a CDFJ one did not run in the built-in player.
+
 ## 2.3.1 - 2026-12-25
 
 - **Runtime reference** (docs/reference.md): every call, type and constant, made from the header; the tests check that it is up to date.

@@ -92,3 +92,30 @@ says 's/^void on_vblank/bank3 void f() { x = 1; }\nvoid on_vblank/;s/^    player
 (cd e && "$A26" kernel eject > /dev/null && "$A26" build > /dev/null && "$A26" playfield new cave --from cave | grep -q "PF_CAVE")
 printf 'b on_vblank\nc\nq\n' | (cd e && "$A26" debug) | grep -q "breakpoint 0"
 echo "classic: banks, Superchip, saved score and messages: ok"
+
+# the tutorial: its complete game, taken from the page, in 4K; then with the
+# table in bank 1 and the sky of the Superchip
+T="$ROOT/docs/tutorials/08-classic.md"
+rm -rf stars; "$A26" new stars --cart 4k > /dev/null
+(cd stars && for a in "sprite ship --as hero" "sprite star --as item" "sprite rock" "sfx coin" "sfx hit" "song happy --as theme"; do "$A26" library add $a --force; done) > /dev/null
+echo '{ "type": "text", "name": "title", "text": "STARS" }' > stars/assets/title.json
+echo '{ "type": "text", "name": "over", "text": "OVER" }' > stars/assets/over.json
+block() { awk -v want="$1" '/^```c/ { n++; if (n == want) { on = 1; next } } /^```/ { on = 0 } on' "$T"; }
+for n in 1 7; do
+    block $n > stars/src/game.c
+    (cd stars && "$A26" check > ../check.log 2>&1) || { cat check.log; fails "tutorial, block $n"; }
+done
+sed -i 's/"4k"/"8k"/; s/superchip = false/superchip = true/' stars/project.toml
+block 7 > game.c
+{   sed -n '1,/^unsigned char mode/p' game.c
+    block 8; block 9; echo "unsigned char n;"
+    sed '1,/^unsigned char mode/d' game.c |
+        sed "s/^    x = 76;\$/    INIT/;s/^    player_draw(0, SPR_HERO, x, 78);/    SKY/;s/^            score_add(0x10);/            score_add(0x10); new_sky();/"
+} > all.c
+block 11 | sed 's/^/ /' > init.txt; block 10 | sed 1,2d > sky.txt
+awk '/^    INIT$/ { k++; if (k == 2) { while ((getline l < "init.txt") > 0) print l; print "    music_play(SONG_THEME);" } print "    x = 76;"; next }
+     /^    SKY$/ { while ((getline l < "sky.txt") > 0) print l; print "    player_draw(0, SPR_HERO, x, 78);"; next } { print }' all.c > stars/src/game.c
+(cd stars && "$A26" check > ../check.log 2>&1) || { cat check.log; fails "tutorial in 8K"; }
+grep -q "Superchip      40 of 128" check.log || { cat check.log; fails "tutorial, Superchip"; }
+"$TMP/emu_test" stars/build/stars.bin --frames 400 --input 20 24 F -
+echo "classic: tutorial: ok"

@@ -485,10 +485,16 @@ void code_panel(int *close)
         move_to(pos_at(ml, mc < 0 ? 0 : mc), !(ui->mouse_pressed & MU_MOUSE_LEFT));
         comp_open = 0;
     }
-    /* keep the cursor visible */
+    /* keep the cursor visible when it moves; the wheel looks around freely */
+    static size_t seen_cur = (size_t)-1;
+    static char seen_file[sizeof file];
     int cl = line_of(cur);
-    if (cl < top_line) top_line = cl;
-    if (cl >= top_line + visible) top_line = cl - visible + 1;
+    if (cur != seen_cur || strcmp(seen_file, file)) {
+        if (cl < top_line) top_line = cl;
+        if (cl >= top_line + visible) top_line = cl - visible + 1;
+        seen_cur = cur;
+        snprintf(seen_file, sizeof seen_file, "%s", file);
+    }
     if (top_line > nl - 1) top_line = nl - 1;
     if (top_line < 0) top_line = 0;
 

@@ -1,5 +1,10 @@
 # Architecture
 
+There are two kinds of projects, and `type` in `project.toml` tells them apart.
+The tools, the editors, the asset files and the emulator are the same; the SDK
+and the build are not. The first part of this page is about CDFJ, and
+[Classic](#classic) comes at the end.
+
 ```
             project.toml          assets/*.json            src/*.c
                  |                      |                      |
@@ -41,6 +46,34 @@ matched against Stella.
 
 **Studio is a front end.** VCS Studio edits the same JSON files and calls the
 same `a26` commands; anything it does can be done from a terminal.
+
+## Classic
+
+```
+   project.toml        assets/*.json                    src/*.c
+        |                    |                              |
+   a26 build ----------------+                              |
+        v                    v                              v
+ build/classic_config.h  build/classic_data.asm      build/main.c  (includes the game)
+        |                    |                              |
+        +--- sdk/classic/classic.h, classic_kernel.asm -----+
+                             |
+                          cc2600
+                             v
+          build/<name>.bin  (4, 8, 16 or 32 KB; .lst and .sym beside it)
+```
+
+**One processor.** The frame is a loop in `build/main.c`: `cl_sync` (VSYNC,
+buttons), `on_vblank()`, `cl_draw` (picture, sound, the next score),
+`on_overscan()`. The timers of both gaps are in `a26/classic.c`.
+
+**The last bank is the kernel's**: `classic_kernel.asm`, the drawings and the
+sounds. Naming that bank is also what gives the cartridge its size, because
+cc2600 makes it as big as the highest bank in use.
+
+**Only what is used.** a26 looks for the calls in `src/` and defines `CL_MUSIC`,
+`CL_SFX`, `CL_TEXT`, `CL_PF_RAM`, `CL_AVOX` and `CL_SAVE`; code, tables and
+variables of the rest are not assembled.
 
 ---
 (c) 2026 JCV Games

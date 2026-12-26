@@ -6,6 +6,16 @@ file has a `type` and a `name`; the name becomes the C identifier
 (`ship` -> `SPR_SHIP`). `a26 assets` (run by `a26 build`) compiles them into
 `build/assets.c` and `build/assets.h`. Numbers can be written as `"0x1E"`.
 
+A [Classic](classic.md) project uses the same files, with these differences:
+
+| Type | In Classic |
+|---|---|
+| sprite | each row is two lines of the TV. Each frame is a drawing: `SPR_BEE`, `SPR_BEE + 1`; also `SPR_BEE_FRAMES` and `SPR_BEE_HEIGHT`. `nusiz` is not used: `player_size()` |
+| playfield | 22 rows of 16 columns; another number of rows is stretched. More fields: see below. No 40 columns |
+| sfx, song, phrase | the same; the `envelope` of a song and the `wav` of a phrase are not used |
+| text | only here |
+| scene, logo | only in CDFJ |
+
 ## sprite
 
 ```json
@@ -43,6 +53,28 @@ Generates `SPR_BEE` and an entry in `a26_sprites[]`.
 With `"width": 40` the rows have 40 columns, for the asymmetric playfield:
 `const uint8_t pf_level[]` (5 bytes per row, column 0 in bit 7) and
 `PF_LEVEL_WIDTH`, for `pf_load40(pf_level, PF_LEVEL_ROWS, PF_LEVEL_HEIGHT, y)`.
+
+In a Classic project a playfield has colors and margins, and its name is
+`PF_LEVEL`, for `pf_load(PF_LEVEL)`:
+
+```json
+{ "type": "playfield", "name": "level", "margin": "wall",
+  "row_colors": ["0x46", "0x36", "0x26"],
+  "rows": ["XXXXXXXXXXXXXXXX", "................", "XXXX........XXXX"] }
+```
+
+- `row_colors`: a color per row, or `"color": "0x86"` for all of them.
+- `margin`: the 16 pixels of each side. `extend` (without it) goes on with the
+  first column, `wall` is a wall, `empty` is nothing.
+
+## text
+
+```json
+{ "type": "text", "name": "ready", "text": "READY!" }
+```
+
+Classic only: up to six letters (A-Z, 0-9 and `! ? - . :`) that take the place
+of the score. `TEXT_READY`, for `text_show()`.
 
 ## sfx
 

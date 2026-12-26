@@ -18,7 +18,7 @@
 #define NCARS    3
 
 static const int lane_x[3] = { 36, 76, 116 };
-static int px = 76, speed, dist_frac, crash_timer, lives;
+static int px = 76, speed, crash_timer, lives;
 static uint32_t distance;
 static unsigned scroll_pos;
 static struct { int x, y, lane; } traffic[NCARS];

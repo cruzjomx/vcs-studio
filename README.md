@@ -4,10 +4,13 @@
 [![release](https://img.shields.io/github/v/release/cruzjomx/vcs-studio)](https://github.com/cruzjomx/vcs-studio/releases)
 [![license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-Atari 2600 development in C, built around the CDFJ cartridge format and the
-AtariVox. Write your game in plain C for the ARM coprocessor, draw sprites
-and playfields in the editor, and let the SDK generate the 6507 kernel,
-the bank layout and the timing.
+Atari 2600 development in C, for every kind of cartridge: the plain ones of
+4K, 8K, 16K and 32K, with or without Superchip, and CDFJ, with an ARM
+coprocessor. Draw sprites and playfields in the editor, write your game in C
+or make it with clicks, and let the SDK take care of the kernel, the banks and
+the timing.
+
+![The start menu](docs/img/start-menu.png)
 
 ```
 a26 new mygame --template rad
@@ -21,6 +24,7 @@ cartridge ([no code](docs/no-code.md)), or in one command:
 
 ```
 a26 make caves --game maze --hero cat --enemy bat --out caves.bin
+a26 make bricks --cart 8k --superchip --game bricks         # a plain cartridge
 ```
 
 ![The game maker](docs/img/game-maker.png)
@@ -46,12 +50,13 @@ game is made in the editor, without writing its logic.
 | Part | What it does |
 |---|---|
 | `a26` | One command for the whole workflow: `make`, `new`, `build`, `export`, `library`, `run`, `check`, `debug`, `profile`, `shot`, `flash`, `watch`, `assets`, `import`, `playfield`, `driver`, `kernel eject`, `voice`, `doctor`; plain-language hints for slow code and hardware limits |
+| `sdk/classic` | VCS Studio Classic: the kernel and the C library for cartridges without an ARM. Two players with a color per line, missiles, ball, playfield with a color per row, score or text, sound and music, AtariVox and SaveKey, banks and Superchip |
 | `sdk/6507` | The 6507 kernel, compiled and assembled by [cc2600](https://github.com/cruzjomx/cc2600) (no external assembler): band kernel with per-band P0/P1 and missile/ball repositioning, 48-pixel text and logo lines, symmetric or asymmetric playfield, optional per-line colors, paddles and keyboard controller, TIA audio and CDFJ digital samples, AtariVox serial and SaveKey I2C |
 | `sdk/arm` | The runtime your game links with: a scene engine that plays whole games from scene assets (behaviors, roles, shots, score, lives, levels, two players, vertical scrolling, best scores), sprites with automatic band packing and fair flicker, bullets at their own x per band, playfield and 48-pixel text, input, state machine, sound effects and two-voice music, speech on the AtariVox or as digital samples, EEPROM, fixed point, fast memory helpers |
-| `studio/` | VCS Studio, the graphical editor: start screen with examples, project settings, game maker (a complete game with a few clicks), library of ready-made sprites, sounds and songs, visual scene editor (drag and drop actors, behaviors, "when this, do that" rules), undo, sprites, playfields (16 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
-| `emu/` | Headless emulator (6507 + TIA + RIOT + CDFJ, ARM on Unicorn, AtariVox and SaveKey model, paddles, keyboard controller, NTSC and PAL palettes) used by `check`, `profile`, `shot`, the tests and the player |
+| `studio/` | VCS Studio, the graphical editor: start menu with the kinds of cartridge, examples, project settings, game maker (a complete game with a few clicks), library of ready-made sprites, sounds and songs, visual scene editor (drag and drop actors, behaviors, "when this, do that" rules), undo, sprites, playfields (16 or 40 columns, ready-made templates) and logos (PNG import), sound effects, songs with patterns (MIDI import), phrases, a code editor with completion, build log with clickable errors and a built-in player with a debug panel |
+| `emu/` | Headless emulator (6507 + TIA + RIOT, F8/F6/F4 banks, Superchip and CDFJ, ARM on Unicorn, AtariVox and SaveKey model, paddles, keyboard controller, NTSC and PAL palettes) used by `check`, `profile`, `shot`, the tests and the player |
 | `player/` | `a26-player`: plays the game you just built in its own window, with sound, keyboard, game controllers and paddles; starts each new build by itself |
-| `templates/` | `rad` (scenes, no game logic), `collect`, `shooter`, `platformer`, `pong` (paddles), `breakout` (40-column playfield), `racer` (scrolling), `blank` |
+| `templates/` | `rad` (scenes, no game logic), `collect`, `shooter`, `platformer`, `pong` (paddles), `breakout` (40-column playfield), `racer` (scrolling), `blank`; for Classic: `catch`, `shooter`, `duel`, `climber`, `maze`, `bricks`, `blank` |
 | Drivers | the original CDFJ driver, or Open CDFJ installed with `a26 driver install` ([drivers](docs/drivers.md)) |
 | `docs/` | Complete guide, video tutorial, manual, asset formats, Space Hive case study, tutorials, hardware notes |
 
@@ -118,6 +123,8 @@ then read the [manual](docs/manual.md).
 ## Documentation
 
 - [The complete guide](docs/guide.md) and the [video tutorial](docs/video.md)
+- [Which cartridge?](docs/cartridges.md): 4K, 8K, 16K, 32K or CDFJ
+- [The guide of Classic](docs/classic.md) and [all its functions](docs/classic-reference.md)
 - [The built-in emulator](docs/player.md)
 - [A game without code](docs/no-code.md)
 - [Quick start](docs/quickstart.md)
@@ -139,12 +146,14 @@ then read the [manual](docs/manual.md).
   [AtariVox speech](docs/tutorials/04-atarivox-speech.md) ·
   [high scores](docs/tutorials/05-high-scores.md) ·
   [ARM budget](docs/tutorials/06-arm-budget.md) ·
-  [a boss with phases](docs/tutorials/07-boss.md)
+  [a boss with phases](docs/tutorials/07-boss.md) ·
+  [a Classic game, from 4K to 8K](docs/tutorials/08-classic.md)
 - API reference: `make docs` (Doxygen, output in `docs/api/`)
 
 ## Testing
 
-`make test` builds every template for NTSC and PAL plus AtariVox, digital
+`make test` builds every Classic game in every size, runs the worst case of its
+kernel with several alignments of the data, and builds every template for NTSC and PAL plus AtariVox, digital
 speech and display test cartridges, then checks scanlines, the ARM budget, an
 EEPROM round trip across a page boundary, the SpeakJet byte stream, digital
 speech output and the pixels of text lines and moved missiles. The line counts

@@ -5,7 +5,8 @@ of scenes, sprites and sounds; there is no program to write.
 
 ## 1. Make it
 
-Open **VCS Studio**. The first page is the game maker:
+Open **VCS Studio** and choose **CDFJ**, the cartridge with an ARM. The page that
+opens is the game maker (the plain cartridges have [another one](classic.md)):
 
 ![The game maker](img/game-maker.png)
 

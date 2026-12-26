@@ -672,13 +672,14 @@ int classic_check(const a26_project *p, int frames, void (*input)(int frame))
                r.sc_ram ? "" : ": nothing uses it, so the cartridge does without it. Write\n"
                                "                 `superchip` before a variable, or draw with pf_copy()");
     for (int b = 0; b < r.banks; b++) {
-        if (r.banks > 4 && b && b < r.banks - 1 && r.free_rom[b] > 3800) continue;      /* empty banks, together */
+        if (r.banks > 4 && b && b < r.banks - 1 && r.free_rom[b] > 3700) continue;      /* empty banks, together */
         printf("  ROM bank %d     %d bytes free%s\n", b, r.free_rom[b], r.banks == 1 ? "" : b == 0 ? "  (the game)" : b == r.banks - 1 ? "  (kernel, drawings, sounds)" : "");
         shown++;
     }
     if (shown < r.banks) printf("  ROM            %d more banks are empty: bank1 to bank%d before a function or a table\n", r.banks - shown, r.banks - 2);
     if (r.sc_faults) {
-        printf("  Superchip      %d reads of a write address  <-- the console would destroy those bytes\n", r.sc_faults);
+        printf("  Superchip      %d reads of a write address  <-- the console would destroy those bytes:\n"
+               "                 an index past the end of a superchip table?\n", r.sc_faults);
         trouble = 1;
     }
     return trouble;

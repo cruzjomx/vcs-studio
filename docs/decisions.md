@@ -60,5 +60,12 @@ One line per decision, with the reason.
 - After loading a scene the engine does not draw until the next frame: loading and drawing together were the only frames over the ARM budget.
 - `a26-player` is a separate program over the same emulator core, without the editor: it starts at once, can stay open next to any text editor, and a crash of a game under test does not take the editor with it. It paces itself with the clock and nudges the period to keep the sound queue between 30 and 90 ms; vsync would tie the speed to the monitor.
 
+- Classic is a separate SDK, not a small CDFJ: 128 bytes of RAM and 76 cycles per line leave no room for an abstraction over both. What they share is what the user sees: function names, asset files, editors, commands.
+- The Classic kernel draws in pairs of lines and is unrolled by the four pairs of a playfield row. The worst line takes 75 cycles with every page crossing counted, so data can move freely; the tests move it on purpose.
+- In a Classic cartridge with Superchip the drawings start above $1160: an indexed read that crosses a page first reads the page below, and on this cartridge that destroys a byte of its RAM. Stella showed it; the built-in emulator now does the same and `a26 check` reports it.
+- An object that is not being drawn takes the color of its missile instead of reading its color table: the read would fall outside of the table, and could switch banks.
+- The Classic game maker writes C, because there is no engine in 4K; the preview is the cartridge itself, built and played for two seconds.
+- Colors of new PAL projects are converted once, when the project is made: after that the files say what the TV will show.
+
 ---
 (c) 2026 JCV Games

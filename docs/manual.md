@@ -24,7 +24,7 @@ New to the SDK? [Make a game without code](no-code.md) or follow the
 See the README for the package list. `a26 doctor` prints what it found:
 
 ```
-VCS Studio 2.3.1 (c) 2026 JCV Games
+VCS Studio 3.0.0 (c) 2026 JCV Games
   SDK      /usr/local/share/vcs-studio/sdk
   headers  /usr/local/share/vcs-studio/cc2600/headers
   cc2600             ok       C compiler and assembler for the 6507 (cruzjomx fork, 0.5 or later)
@@ -387,7 +387,7 @@ start in the state you want to measure.
 ## 10. VCS Studio
 
 `vcs-studio [project-dir]` opens the editor. Without a project it shows
-the start screen: the [game maker](no-code.md), the examples, or a project
+the start menu: the [kind of cartridge](cartridges.md), and then the [game maker](no-code.md), the examples, or a project
 to open (with the recent ones). The left panel lists
 the project's assets and sources and has the build buttons and *Project
 settings* (every option of `project.toml`, including the driver); the

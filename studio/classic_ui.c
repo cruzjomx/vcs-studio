@@ -208,8 +208,8 @@ void classic_page(void)
     mu_label(ui, g->desc);
 
     mu_label(ui, "3. Who is in it?");
-    stale |= sprite_choice(!strcmp(g->name, "bricks") ? "Bat" : "Hero", !strcmp(g->name, "bricks") ? 1 << LIB_OTHER | 1 << LIB_HERO : !strcmp(g->name, "duel") ? 1 << LIB_HERO | 1 << LIB_OTHER : 1 << LIB_HERO, opts.hero, sizeof opts.hero);
-    if (g->enemy) stale |= sprite_choice(!strcmp(g->name, "duel") ? "Rival" : "Enemy", !strcmp(g->name, "duel") ? 1 << LIB_HERO | 1 << LIB_OTHER : 1 << LIB_ENEMY, opts.enemy, sizeof opts.enemy);
+    stale |= sprite_choice(!strcmp(g->name, "bricks") ? "Bat" : "Hero", !strcmp(g->name, "bricks") ? 1 << LIB_BAT | 1 << LIB_HERO : !strcmp(g->name, "duel") ? 1 << LIB_HERO | 1 << LIB_BAT : 1 << LIB_HERO, opts.hero, sizeof opts.hero);
+    if (g->enemy) stale |= sprite_choice(!strcmp(g->name, "duel") ? "Rival" : "Enemy", !strcmp(g->name, "duel") ? 1 << LIB_HERO | 1 << LIB_BAT : 1 << LIB_ENEMY, opts.enemy, sizeof opts.enemy);
     if (g->item) stale |= sprite_choice("Item", 1 << LIB_ITEM, opts.item, sizeof opts.item);
 
     int n = 0;

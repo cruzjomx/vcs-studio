@@ -21,8 +21,9 @@ Maintainer: JCV Games <cruzjomx@users.noreply.github.com>
 Homepage: https://github.com/cruzjomx/vcs-studio
 Depends: libsdl2-2.0-0, libsdl2-ttf-2.0-0, libunicorn2 | libunicorn1, gcc-arm-none-eabi, libnewlib-arm-none-eabi, make, fonts-dejavu-core
 Recommends: stella, xdg-utils
-Description: Atari 2600 development in C with CDFJ and AtariVox
- The a26 tool, the CDFJ kernel and ARM runtime, templates and the
+Description: Atari 2600 development in C: 4K to 32K and CDFJ cartridges
+ The a26 tool, the kernels and libraries for plain cartridges (4K, 8K,
+ 16K and 32K, with or without Superchip) and for CDFJ, templates and the
  VCS Studio editor. Includes the cc2600 compiler and assembler, the
  complete guide as web pages and a video tutorial (a26 docs, a26 docs video).
 CTRL

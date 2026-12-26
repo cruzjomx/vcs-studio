@@ -261,7 +261,7 @@ static int need_sprite(const char *name)
 
 void library_window(void)
 {
-    static const char *const groups[] = { "Heroes", "Enemies", "Items", "Others" };
+    static const char *const groups[] = { "Heroes", "Enemies", "Items", "Others", "Bats" };
     if (!lib_open || !lib_target) return;
     if (!popup("Library", mu_rect(748, 300, 520, 330))) { lib_open = 0; return; }
     if (!mu_get_current_container(ui)->open) { lib_open = 0; mu_end_window(ui); return; }

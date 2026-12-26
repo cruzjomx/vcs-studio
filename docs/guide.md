@@ -9,8 +9,10 @@ You can read it in order, or jump to what you need:
 
 | You want to | Go to |
 |---|---|
-| see it done first | the [video tutorial](video.md): six steps, four minutes, with subtitles |
+| see it done first | the [video tutorial](video.md): seven steps, five minutes, with subtitles |
 | install the program | [chapter 2](#2-install-it) |
+| know which cartridge to choose: 4K, 8K, 16K, 32K or CDFJ | [which cartridge?](cartridges.md) |
+| make a game for a plain cartridge | the [guide of Classic](classic.md); this book is about CDFJ |
 | make a game in five minutes, without code | [chapter 3](#3-your-first-game-with-clicks) |
 | change what the game maker made | [chapter 5](#5-change-anything) |
 | write your own rules | [chapter 6](#6-rules-when-this-do-that) |
@@ -58,11 +60,11 @@ you how much of it your game uses.
 ### The package (Debian, Ubuntu, Linux Mint)
 
 1. Open the [releases page](https://github.com/cruzjomx/vcs-studio/releases)
-   and download `vcs-studio_2.3.1_amd64.deb`.
+   and download `vcs-studio_3.0.0_amd64.deb`.
 2. Open a terminal in the folder where it was saved and type:
 
    ```
-   sudo apt install ./vcs-studio_2.3.1_amd64.deb
+   sudo apt install ./vcs-studio_3.0.0_amd64.deb
    ```
 
    The `./` matters: it tells `apt` that this is a file. `apt` also installs
@@ -115,7 +117,17 @@ there.
 
 ## 3. Your first game, with clicks
 
-Open VCS Studio. The first page is the **game maker**.
+Open VCS Studio. It asks what kind of cartridge you are going to make:
+
+![The start menu](img/start-menu.png)
+
+This book follows the last one, **CDFJ**: the one that has the most to offer
+and that makes games without code. The other four are cartridges without an
+extra processor, and have [a guide of their own](classic.md);
+[which cartridge?](cartridges.md) compares them. *Start menu*, in the project
+panel, comes back here at any time.
+
+Press **CDFJ**. The page that opens is the **game maker**.
 
 ![The game maker](img/game-maker.png)
 
@@ -482,7 +494,7 @@ The game: a ship at the bottom catches falling stars.
 
 ### Create it
 
-1. On the start page: *Start from an example*. Name `stars`, example `blank`,
+1. On the start menu: *CDFJ*, and *Start from an example*. Name `stars`, example `blank`,
    *Create game*.
 2. *New asset*: type `star`, press *Sprite*, then *Ready-made sprites...* and
    click the star.

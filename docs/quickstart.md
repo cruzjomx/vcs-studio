@@ -9,7 +9,7 @@ the timing and the memory map.
 On Debian or Ubuntu, from the [releases page](https://github.com/cruzjomx/vcs-studio/releases):
 
 ```
-sudo apt install ./vcs-studio_2.3.1_amd64.deb stella
+sudo apt install ./vcs-studio_3.0.0_amd64.deb stella
 a26 doctor                 # checks that everything is there
 ```
 
@@ -22,9 +22,11 @@ Prefer to watch? The [video](video.md) shows this page being done, and *Video*
 in VCS Studio opens it. The [complete guide](guide.md) explains every step.
 
 Start **VCS Studio** (from the menu, or `vcs-studio` in a terminal). The
-start screen has three pages: [make a game with clicks](no-code.md), start
-from an example, and open a game. In the second one, choose a name and an
-example:
+start menu asks for the [kind of cartridge](cartridges.md); this page is about
+**CDFJ**, the one with an ARM (for the others there is the
+[guide of Classic](classic.md)). It has three pages: [make a game with
+clicks](no-code.md), start from an example, and open a game. In the second one,
+choose a name and an example:
 
 ![Start screen](img/welcome.png)
 

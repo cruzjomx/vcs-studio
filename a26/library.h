@@ -8,7 +8,7 @@
 #ifndef A26_LIBRARY_H
 #define A26_LIBRARY_H
 
-enum { LIB_HERO, LIB_ENEMY, LIB_ITEM, LIB_OTHER, LIB_GROUPS };
+enum { LIB_HERO, LIB_ENEMY, LIB_ITEM, LIB_OTHER, LIB_BAT, LIB_GROUPS };
 
 typedef struct {
     const char *name;

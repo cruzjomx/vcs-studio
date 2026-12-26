@@ -26,6 +26,18 @@ A complete game without code, up to the `.bin` ([no code](no-code.md)).
 | `--pal` | a game for PAL | NTSC |
 | `--out f.bin` | also writes the cartridge there | only `build/` |
 
+For a cartridge without an ARM ([Classic](classic.md)):
+
+| Option | Values | Without it |
+|---|---|---|
+| `--cart c` | 4k, 8k, 16k, 32k (or cdfj) | cdfj |
+| `--superchip` | 128 more bytes of RAM, from 8k up | no |
+| `--game g` | catch, shooter, duel, climber, maze, bricks | catch |
+| `--arena n` | 1, 2 or 3 | 1 |
+
+`--hero`, `--enemy`, `--item`, `--difficulty`, `--colors`, `--music`, `--title`,
+`--save-scores` (one, the best), `--pal` and `--out` are the same.
+
 ### a26 new \<name\>
 
 A project from an example.
@@ -35,6 +47,7 @@ A project from an example.
 | `--template t` | blank (the default), collect, shooter, platformer, rad, pong, breakout, racer |
 | `--pal` | for PAL |
 | `--no-avox` | without speech and EEPROM |
+| `--cart c`, `--superchip` | a Classic project. Its templates: blank (the default), catch, shooter, duel, climber, maze, bricks |
 
 ### a26 library
 
@@ -76,8 +89,8 @@ All of them take `--name n` (without it, the name of the file) and `--force`.
 
 | Command | Does | Options |
 |---|---|---|
-| `a26 check` (P) | a robot plays; scanlines, ARM time, memory | `--frames n` (600), `--scene s`, `-v`: lists the bad frames |
-| `a26 profile` (P) | ARM instructions of each function | `--from n`, `--frames n` (300), `--html f` |
+| `a26 check` (P) | a robot plays; scanlines, time of the ARM or of the 6507, memory | `--frames n` (600), `--scene s`, `-v`: lists the bad frames |
+| `a26 profile` (P) | ARM instructions of each function (CDFJ) | `--from n`, `--frames n` (300), `--html f` |
 | `a26 shot [f.png]` (P) | a picture of the game | `--frames n` (120), `--joy UDLRFS`: held keys, S presses RESET |
 | `a26 debug` (P) | the [debugger](manual.md#12-debugging) | |
 | `a26 voice f.wav` | how a recording will sound as digital speech | `--rate n` (6000) |
@@ -90,7 +103,7 @@ runs out of its time, stops, or makes a misaligned access: use it in your own te
 | Command | Does |
 |---|---|
 | `a26 driver list`, `install f`, `info rom`, `swap rom --to open\|original [-o out]` | CDFJ [drivers](drivers.md) |
-| `a26 kernel eject` (P) | copies the 6507 kernel into the project, to change it |
+| `a26 kernel eject` (P) | copies the kernel into the project, to change it |
 | `a26 docs [page\|video]` | opens the guide, a page (its name without `.html`) or the video |
 | `a26 doctor` | says what is installed; `--install` gets what is missing with apt |
 | `a26 version`, `a26 help` | |
@@ -120,7 +133,7 @@ vcs-studio [project folder] [options]
 
 | Option | Meaning |
 |---|---|
-| `--select name` | opens on that asset, on `src/file.c` or on `settings` |
+| `--select name` | opens on that asset, on `src/file.c` or on `settings`; without a project, on a page: `menu`, `classic`, `make`, `examples` or `open` |
 | `--play game.bin` | plays a ROM |
 | `--debug` | with the debug panel of the player open |
 | `--screenshot f.bmp` | draws the window to a file and leaves |
