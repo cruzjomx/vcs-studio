@@ -26,10 +26,11 @@ static int nrows;
 /* pixels of the wide playfield that are wrong if it begins in line y0 */
 static int rows_wrong(int y0)
 {
-    int n = 0;
+    int n = 0, ink = a26emu_framebuffer()[y0 * 160 + 16];    /* the first row is full */
+    if (!ink) return 128 * 8;
     for (int y = 0; y < nrows * 8; y++)
         for (int x = 0; x < 128; x++)
-            n += (a26emu_framebuffer()[(y0 + y) * 160 + 16 + x] != 0) != (rows[y / 8][x / 4] == 'X');
+            n += (a26emu_framebuffer()[(y0 + y) * 160 + 16 + x] == ink) != (rows[y / 8][x / 4] == 'X');
     return n;
 }
 

@@ -78,6 +78,27 @@ for v in "4k false NTSC lanes" "8k true PAL lanes" "4k false NTSC wide" "8k true
 done
 echo "classic: lanes and wide playfield: ok"
 
+# drawings in several banks: the first and the last playfield of many
+for v in "16k false 40" "16k true 40" "32k false 100" "32k true 70"; do
+    set -- $v
+    rm -rf s/src/* s/build s/assets/p??.json s/assets/a.json s/assets/level.json
+    printf '[project]\nname = "stress"\n[cartridge]\ntype = "%s"\nsuperchip = %s\n' "$1" "$2" > s/project.toml
+    awk -v n=$3 'BEGIN { srand(7); for (k = 0; k < n; k++) {
+        name = sprintf("p%02d", k); file = "s/assets/" name ".json"; rows = name ".txt"; sum = 0
+        printf "{ \"type\": \"playfield\", \"name\": \"%s\", \"width\": 32, \"margin\": \"empty\", \"color\": \"0x86\", \"rows\": [\n", name > file
+        for (r = 0; r < 22; r++) {
+            s = ""; for (i = 0; i < 32; i++) { x = r == 0 || rand() < .3; sum += x; s = s (x ? "X" : ".") }
+            print s > rows; printf "%s\"%s\"\n", (r ? "," : ""), s > file }
+        print "] }" > file; close(file); close(rows); print name, sum % 256 } }' > sums.txt
+    for k in 00 $(($3 / 2)) $(($3 - 1)); do
+        { echo "#define SHOW PF_P$k"; echo "#define BLOCKS $(sed -n "s/^p$k //p" sums.txt)"; cat "$ROOT/tests/classic/art.c"; } > s/src/art.c
+        [ $2 = false ] && sed -i '/^#ifdef/,/^#else/d; /^#endif/d' s/src/art.c
+        (cd s && "$A26" build > ../make.log 2>&1) || { cat make.log; fails "drawings in banks, $v"; }
+        "$TMP/emu_test" s/build/stress.bin --frames 440 --rows p$k.txt --pixel 4 150 0xC4 > test.log || { head -5 test.log; fails "drawings in banks, $v, $k"; }
+    done
+done
+echo "classic: drawings in several banks: ok"
+
 # banks and Superchip; the best score, in the EEPROM and back
 for cart in 16k 32k; do
     rm -rf b

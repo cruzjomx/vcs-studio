@@ -18,6 +18,10 @@
 ; (c) 2026 JCV Games
 ; SPDX-License-Identifier: GPL-3.0-or-later
 
+;@defs          A line like this one says what follows: names and macros (defs),
+;               what is repeated in every bank with drawings (art), or what is
+;               only in the last bank (main). See "drawings in several banks" in
+;               docs/architecture.md.
 CL_PAIRS   = 88
 CL_ROWS    = 22
 CL_NLANES  = 7                  ; lanes of player 1, 12 pairs each
@@ -78,6 +82,7 @@ cl_m2      = cl_t+29
 CL_LAST_AT = $1D8                ; from cl_idle_top to .last
         ENDIF
 
+;@main
 ; ----------------------------------------------------------------------------
 ; cl_sync - end of OVERSCAN, VSYNC and start of VBLANK. Reads the buttons.
 cl_sync SUBROUTINE
@@ -124,6 +129,7 @@ cl_rnd SUBROUTINE
 .ok     sta cl_rand
         rts
 
+;@art
 ; ----------------------------------------------------------------------------
 ; cl_place - object X (0-4: P0 P1 M0 M1 BL) at pixel A, 0 to 159. Takes one
 ; or two lines; the fine part waits for the next HMOVE.
@@ -228,6 +234,7 @@ cl_wsprite SUBROUTINE
 ; cl_draw - the picture, then the sound and the preparation of the next score.
 ; Called at the end of VBLANK; returns in OVERSCAN with the rest of it free.
 
+;@defs
 ; NEXT_GFX: drawing of player \1 in A and its color in X for pair Y. 23 cycles.
         MAC CL_NEXT
         lda cl_h0+{1}           ; 3
@@ -300,7 +307,11 @@ CL_PAD_ODD  = 0
         ENDM
         ENDIF
 
+;@art
 cl_draw SUBROUTINE
+        IFCONST CL_ART          ; the digits are in the bank that draws them
+        jsr cl_digits
+        ENDIF
         ldx #4                  ; ball and missiles: only the arena shows them
 .place  lda obj_x,x
         jsr cl_place
@@ -902,41 +913,11 @@ CL_K    SET CL_K + 1
         sta ENABL
         lda #CL_OVERSCAN_TIM
         sta TIM64T
-        IFCONST CL_PADDLES
-        ldx #CL_PADDLES-1       ; half of the old value and half of the new one
-.pad    lda paddle_pos,x        ; (two pixels per pair): the hand shakes less
-        lsr
-        clc
-        adc pad_y,x
-        sta paddle_pos,x
-        dex
-        bpl .pad
+        IFCONST CL_ART
+        rts                     ; cl_draw_() goes to the last bank for the rest
+        ELSE
+        jmp cl_after
         ENDIF
-        jsr cl_sound
-        jsr cl_digits
-        lda #CL_SCORE_X         ; the players draw the next score
-        ldx #0
-        jsr cl_place
-        inx
-        lda #CL_SCORE_X+8
-        jsr cl_place
-        IFCONST CL_SAVE
-        lda cl_ee
-        beq .nosave
-        ldx INTIM               ; a frame full of notes and effects has no time:
-        cpx #9                  ; the next one will do
-        bcc .busy
-        jmp cl_save
-.nosave
-        ENDIF
-        IFCONST CL_AVOX
-        lda INTIM
-        cmp #13
-        bcc .busy
-        jmp cl_speech
-        ENDIF
-.busy
-        rts
 
 ; ----------------------------------------------------------------------------
 ; cl_pfptr - pointers to the playfield in use
@@ -1224,6 +1205,48 @@ cl_pfplot SUBROUTINE
         sta pf_ram+1,x
 .out    rts
         ENDIF
+
+;@main
+; ----------------------------------------------------------------------------
+; cl_after - what follows the picture: paddles, sound, the next score
+cl_after SUBROUTINE
+        IFCONST CL_PADDLES
+        ldx #CL_PADDLES-1       ; half of the old value and half of the new one
+.pad    lda paddle_pos,x        ; (two pixels per pair): the hand shakes less
+        lsr
+        clc
+        adc pad_y,x
+        sta paddle_pos,x
+        dex
+        bpl .pad
+        ENDIF
+        jsr cl_sound
+        IFNCONST CL_ART
+        jsr cl_digits
+        ENDIF
+        lda #CL_SCORE_X         ; the players draw the next score
+        ldx #0
+        jsr cl_place
+        inx
+        lda #CL_SCORE_X+8
+        jsr cl_place
+        IFCONST CL_SAVE
+        lda cl_ee
+        beq .nosave
+        ldx INTIM               ; a frame full of notes and effects has no time:
+        cpx #9                  ; the next one will do
+        bcc .busy
+        jmp cl_save
+.nosave
+        ENDIF
+        IFCONST CL_AVOX
+        lda INTIM
+        cmp #13
+        bcc .busy
+        jmp cl_speech
+        ENDIF
+.busy
+        rts
 
 ; ----------------------------------------------------------------------------
 ; Sound. Each voice plays an effect or, if there is none, its part of the song.

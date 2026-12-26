@@ -202,19 +202,27 @@ unsigned char lane_at(unsigned char y)
 #define BALL_8      0x30  /**< ball of 8 pixels */
 #define PF_NORMAL   0  /**< the players pass in front */
 #define PF_PRIORITY 4  /**< the playfield covers them */
+#ifdef CL_ART
+unsigned char pf_hit_(unsigned char x, unsigned char y);
+#else
 CL_BANK unsigned char pf_hit_(unsigned char x, unsigned char y)
 {
     Y = y;
     load(x);
     asm("jsr cl_pfhit");
 }
+#endif
 /** Not zero if there is playfield under the point x, y. */
 #define pf_hit(x, y) pf_hit_(x, y)
 
 #ifdef CL_PF_RAM
 /** Copies a playfield to the Superchip and shows the copy: pf_set() and
  *  pf_reset() can change it. */
+#ifdef CL_ART
+void pf_copy(unsigned char id);
+#else
 CL_BANK void pf_copy(unsigned char id) { load(id); asm("jsr cl_pfcopy"); }
+#endif
 CL_BANK void pf_plot_(unsigned char x, unsigned char y, unsigned char on)
 {
     cl_t[16] = on;
@@ -376,6 +384,8 @@ unsigned char mul8(unsigned char a, unsigned char b)
 
 /* ---- the picture (called from the main loop that a26 writes) */
 CL_BANK void cl_sync_() { asm("jsr cl_sync"); }
+#ifndef CL_ART
 CL_BANK void cl_draw_() { asm("jsr cl_draw"); }
+#endif
 
 #endif

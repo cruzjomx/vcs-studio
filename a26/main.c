@@ -173,7 +173,7 @@ static int cmd_new(int argc, char **argv)
 static int build_assets(void)
 {
     if (project_classic(&proj)) {
-        if (classic_assets(".", &proj, err, sizeof err)) return fail("%s", err);
+        if (classic_assets(".", &proj, 1, err, sizeof err)) return fail("%s", err);
         return 0;
     }
     if (config_write("build/a26_config.h.tmp", &proj)) return fail("%s", "cannot write build/a26_config.h");
