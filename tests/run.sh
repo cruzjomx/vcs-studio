@@ -14,6 +14,10 @@ export A26_SDK="$ROOT/sdk" A26_TEMPLATES="$ROOT/templates"
 
 cc -O2 -I"$ROOT/emu" "$ROOT/tests/emu_test.c" "$ROOT/emu/libemu.a" -lunicorn -lm -o "$TMP/emu_test"
 
+# cartridges without an ARM
+export A26 TMP ROOT
+sh "$ROOT/tests/classic.sh"
+
 for t in blank collect shooter platformer rad pong breakout racer; do
     (cd "$TMP" && "$A26" new "$t" --template "$t" > /dev/null)
     (cd "$TMP/$t" && "$A26" check --frames 600 | sed 's/^/  /')

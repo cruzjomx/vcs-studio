@@ -39,5 +39,7 @@ void maker_defaults(maker_options *o, int game);
 /* Writes project.toml and assets/ into dir (created if needed). p carries
  * the name and the TV standard. */
 int maker_create(const char *dir, const maker_options *o, a26_project *p, char *err, size_t errlen);
+/* NTSC colors to PAL ones, in the assets and the code of a new project. */
+void maker_pal(const char *dir);
 
 #endif

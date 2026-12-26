@@ -7,6 +7,7 @@
  *   --input   joysticks held from one frame to another: U D L R F, - for none,
  *             and S (SELECT) in keys1
  *   --eep     the EEPROM is read from the file, if it exists, and saved there
+ *   --say     the AtariVox must receive n bytes at least
  *   --voice   the audio must change while the cartridge shows a red background
  *
  * (c) 2026 JCV Games
@@ -20,7 +21,7 @@
 int main(int argc, char **argv)
 {
     static unsigned char rom[32768];
-    int frames = 240, avox = 0, bad = 0, want = 262, voice = 0, voiced = 0, npix = 0;
+    int frames = 240, avox = 0, bad = 0, want = 262, voice = 0, voiced = 0, npix = 0, say = 0;
     int pix[8][3], keys = -1, pad[2] = { 128, 128 };
     const char *ppm = 0, *eep = 0;
     struct { int from, to; const char *k[2]; } in[24];
@@ -36,6 +37,7 @@ int main(int argc, char **argv)
             npix++;
             i += 3;
         }
+        if (!strcmp(argv[i], "--say") && i + 1 < argc) say = atoi(argv[++i]);
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         if (!strcmp(argv[i], "--eep") && i + 1 < argc) eep = argv[++i];
         if (!strcmp(argv[i], "--ppm") && i + 1 < argc) ppm = argv[++i];
@@ -100,6 +102,8 @@ int main(int argc, char **argv)
         int bg = a26emu_framebuffer()[160 * 120 + 100];
         if (bg != 0xC6) { printf("cartridge reports a mismatch (background %02X)\n", bg); bad++; }
     }
+    if (ns < say) { printf("speech: %d bytes, want %d\n", ns, say); bad++; }
+    if (a26emu_superchip_faults()) { printf("reads of write addresses of the Superchip: %d\n", a26emu_superchip_faults()); bad++; }
     printf("%s: %s\n", argv[1], bad ? "FAIL" : "ok");
     return bad != 0;
 }

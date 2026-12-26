@@ -10,6 +10,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include <ctype.h>
+#include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +41,55 @@ static const unsigned char palette[5][5][2] = {        /* {background, playfield
     { { 0x40, 0x34 }, { 0x40, 0x26 }, { 0x30, 0x46 }, { 0x40, 0x16 }, { 0x20, 0x38 } },
     { { 0x60, 0x68 }, { 0x50, 0x58 }, { 0x70, 0x76 }, { 0x60, 0x48 }, { 0x50, 0x66 } },
 };
+
+/* ---- PAL: the same names of colors have other numbers ------------------------ */
+static int pal_hue(int h)
+{
+    static const unsigned char hue[16] = { 0, 2, 4, 4, 6, 8, 10, 12, 13, 11, 9, 7, 5, 3, 3, 2 };
+    return hue[h & 15];
+}
+
+/* Rewrites the colors of a text: "0x1E" in the assets, COLOR(1, 7) in the
+ * code, and 0x1E in the lines of options.h that name a color. */
+static void pal_file(const char *path, int code)
+{
+    char *t = file_read(path, NULL);
+    FILE *f = t ? fopen(path, "w") : NULL;
+    int line_color = 0;
+    if (!f) { free(t); return; }
+    for (char *p = t; *p;) {
+        unsigned v;
+        int h, n = 0;
+        if (p == t || p[-1] == '\n') {
+            char l[200];
+            snprintf(l, sizeof l, "%.*s", (int)strcspn(p, "\n"), p);
+            line_color = strstr(l, "#define") && (strstr(l, "COLOR") || strstr(l, "BACKGROUND"));
+        }
+        if (!code && sscanf(p, "\"0x%2x\"%n", &v, &n) == 1 && n == 6) { fprintf(f, "\"0x%02X\"", pal_hue((int)v >> 4) << 4 | (v & 15)); p += n; continue; }
+        if (code && line_color && sscanf(p, "0x%2x%n", &v, &n) == 1 && n == 4) { fprintf(f, "0x%02X", pal_hue((int)v >> 4) << 4 | (v & 15)); p += n; continue; }
+        if (code && sscanf(p, "COLOR(%d,%n", &h, &n) == 1 && n) { fprintf(f, "COLOR(%d,", pal_hue(h)); p += n; continue; }
+        fputc(*p++, f);
+    }
+    fclose(f);
+    free(t);
+}
+
+void maker_pal(const char *dir)
+{
+    static const char *const sub[] = { "assets", "src" };
+    for (int k = 0; k < 2; k++) {
+        char path[1300];
+        snprintf(path, sizeof path, "%s/%s", dir, sub[k]);
+        DIR *d = opendir(path);
+        struct dirent *e;
+        while (d && (e = readdir(d))) {
+            if (e->d_name[0] == '.') continue;
+            snprintf(path, sizeof path, "%s/%s/%s", dir, sub[k], e->d_name);
+            pal_file(path, k);
+        }
+        if (d) closedir(d);
+    }
+}
 
 int maker_games(void) { return (int)(sizeof games / sizeof games[0]); }
 const maker_game *maker_game_get(int i) { return i >= 0 && i < maker_games() ? &games[i] : NULL; }
@@ -433,6 +483,7 @@ int maker_create(const char *dir, const maker_options *o, a26_project *p, char *
         fprintf(c.f, "\n  ]\n}\n");
         if (fclose(c.f) || r) { snprintf(err, errlen, "cannot write the levels in %s", dir); return -1; }
     }
+    if (!strcmp(p->standard, "PAL")) maker_pal(dir);
     p->avox = 0;
     p->user_display = 0;
     p->missiles = 1;

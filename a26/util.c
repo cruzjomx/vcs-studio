@@ -200,6 +200,7 @@ void project_defaults(a26_project *p, const char *name)
     p->user_display = 256;
     strcpy(p->controllers, "joystick");
     strcpy(p->driver, "original");
+    strcpy(p->cart, "cdfj");
     p->paddles = 2;
 }
 
@@ -246,6 +247,16 @@ int project_load(const char *path, a26_project *p, char *err, size_t errlen)
             else if (!strcmp(key, "paddles")) p->paddles = iv;
         } else if (!strcmp(section, "cartridge")) {
             if (!strcmp(key, "driver")) snprintf(p->driver, sizeof p->driver, "%s", val);
+            else if (!strcmp(key, "type")) {
+                snprintf(p->cart, sizeof p->cart, "%.7s", val);
+                for (char *c = p->cart; *c; c++) *c = (char)tolower((unsigned char)*c);
+                if (strcmp(p->cart, "cdfj") && !cart_kb(p->cart)) {
+                    snprintf(err, errlen, "%s:%d: type is cdfj, 4k, 8k, 16k or 32k", path, ln);
+                    fclose(f);
+                    return -1;
+                }
+            }
+            else if (!strcmp(key, "superchip")) p->superchip = iv;
             else if (!strcmp(key, "driver_file")) snprintf(p->driver_file, sizeof p->driver_file, "%s", val);
         } else if (!strcmp(section, "atarivox")) {
             if (!strcmp(key, "enabled")) p->avox = iv;
@@ -264,10 +275,31 @@ void project_set_pal(a26_project *p, int scenes)
     p->lines = scenes ? 214 : 228;
 }
 
+int cart_kb(const char *type)
+{
+    static const char *const names[] = { "4k", "8k", "16k", "32k" };
+    for (int i = 0; i < 4; i++) if (!strcmp(type, names[i])) return 4 << i;
+    return 0;
+}
+
 int project_save(const char *path, const a26_project *p)
 {
     FILE *f = fopen(path, "w");
     if (!f) return -1;
+    if (project_classic(p)) {
+        fprintf(f,
+            "# VCS Studio project (Classic: a plain cartridge)\n\n"
+            "[project]\nname = \"%s\"\nversion = \"%s\"\n\n"
+            "[video]\n# NTSC (262 lines), PAL or PAL60\nstandard = \"%s\"\n\n"
+            "[cartridge]\n# 4k, 8k (F8), 16k (F6) or 32k (F4)\ntype = \"%s\"\n"
+            "# 128 more bytes of RAM, from 8k up\nsuperchip = %s\n\n"
+            "[atarivox]\n# phrases and the best score, on the right port\nenabled = %s\n"
+            "# first EEPROM byte of this game; use the range allocated to it\nsave_base = 0x%04X\n",
+            p->name, p->version, p->standard, p->cart, p->superchip ? "true" : "false",
+            p->avox ? "true" : "false", p->save_base);
+        fclose(f);
+        return 0;
+    }
     fprintf(f,
         "# VCS Studio project\n\n"
         "[project]\nname = \"%s\"\nversion = \"%s\"\n\n"
@@ -279,7 +311,7 @@ int project_save(const char *path, const a26_project *p)
         "# COLUPF and COLUBK on every line (line_bg(), line_pf_color())\nline_colors = %s\n"
         "# symmetric (16 columns, repeated or mirrored) or asymmetric (40 columns)\nplayfield = \"%s\"\n\n"
         "[input]\n# joystick, paddles or keypad (left port)\ncontrollers = \"%s\"\npaddles = %d\n\n"
-        "[cartridge]\n# CDFJ driver: original, or open (Open CDFJ, see a26 driver list)\ndriver = \"%s\"\n%s%s%s\n"
+        "[cartridge]\n# cdfj; plain cartridges (4k, 8k, 16k, 32k) are a different kind of project\ntype = \"cdfj\"\n# CDFJ driver: original, or open (Open CDFJ, see a26 driver list)\ndriver = \"%s\"\n%s%s%s\n"
         "[atarivox]\nenabled = %s\n"
         "# first EEPROM byte of this game; use the range allocated to it\nsave_base = 0x%04X\n",
         p->name, p->version, p->standard, p->lines, p->missiles ? "true" : "false",

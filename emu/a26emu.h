@@ -33,6 +33,13 @@ typedef struct {
 int  a26emu_load(const uint8_t *rom, size_t len);
 /** Returns 1 if the loaded ROM is a CDFJ cartridge. */
 int  a26emu_is_cdfj(void);
+/** Returns 1 if the loaded ROM has a Superchip (128 more bytes of RAM). */
+int  a26emu_superchip(void);
+/** Its 128 bytes. */
+uint8_t *a26emu_superchip_ram(void);
+/** Reads of its write addresses since load: the console would destroy the
+ *  byte, so any value but 0 is a bug of the game. */
+int  a26emu_superchip_faults(void);
 /** Power-on reset (same as reloading the ROM). */
 void a26emu_reset(void);
 /** Sets the inputs. Joystick bits are active low as on the console:
@@ -46,6 +53,8 @@ void a26emu_paddle(int n, int value);
 void a26emu_keypad(int on, uint16_t keys);
 /** Runs one frame. @return scanlines of the frame (0 if no VSYNC seen). */
 int  a26emu_frame(void);
+/** Scanlines of the last complete frame, for a26emu_step(). */
+int  a26emu_lines(void);
 /** Last complete frame as TIA color indexes, A26EMU_W x 312 bytes. */
 const uint8_t *a26emu_framebuffer(void);
 /** Palette in use, 128 entries 0xRRGGBB (index = color >> 1). */

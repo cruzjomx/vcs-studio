@@ -153,6 +153,12 @@ int a26emu_load(const uint8_t *data, size_t len)
 }
 
 int a26emu_is_cdfj(void) { return cdfj; }
+int emu_superchip(void);
+int emu_superchip_faults(void);
+uint8_t *emu_superchip_ram(void);
+int a26emu_superchip(void) { return emu_superchip(); }
+int a26emu_superchip_faults(void) { return emu_superchip_faults(); }
+uint8_t *a26emu_superchip_ram(void) { return emu_superchip_ram(); }
 
 void a26emu_reset(void)
 {
@@ -197,6 +203,7 @@ int a26emu_frame(void)
     return emu_lines();
 }
 
+int a26emu_lines(void) { return emu_lines(); }
 const uint8_t *a26emu_framebuffer(void) { return emu_fb(); }
 /* PAL palette: same luminance steps as the NTSC table, PAL hues (2-13 in
  * the order of the PAL color burst; 0, 1, 14 and 15 are grays). An

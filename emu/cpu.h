@@ -31,6 +31,12 @@ extern int hot_log;
 void hot_hit(uint16_t a, int rw);
 #define ROM(off) (rom_data[bank][(off)])
 
+/* ---- Superchip: 128 bytes, written at $1000-$107F and read at $1080-$10FF.
+ * The cartridge does not see the read/write line, so reading a write address
+ * stores whatever is on the bus: sc_faults counts those mistakes. */
+extern int sc_on, sc_faults;
+extern uint8_t sc_ram[128];
+
 /* ---- DPC+ ---- */
 extern int dpc_on, dpc_ff;           /* dpc_on: 1 = DPC+, 2 = CDFJ */
 void cdfj_hot(uint16_t o);
@@ -60,6 +66,11 @@ static inline uint8_t RD(uint16_t a)
     }
     if (a & 0x1000) {
         if (a >= hot_lo && a < hot_lo + nbanks) { if (hot_log) hot_hit(a, 0); bank = a - hot_lo; }
+        if (sc_on && a < 0x1100) {
+            if (a >= 0x1080) return sc_ram[a & 0x7F];
+            sc_faults++;
+            return sc_ram[a & 0x7F] = 0xFF;
+        }
         cov_read[bank][a & 0xFFF]++;
         return rom_data[bank][a & 0xFFF];
     }
@@ -85,11 +96,28 @@ static inline void WR(uint16_t a, uint8_t v)
     }
     if (a & 0x1000) {
         if (a >= hot_lo && a < hot_lo + nbanks) { if (hot_log) hot_hit(a, 1); bank = a - hot_lo; }
+        if (sc_on && a < 0x1080) sc_ram[a & 0x7F] = v;
         return;
     }
     if (!(a & 0x80)) { tia_write(a, v); return; }
     if (!(a & 0x200)) { ram[a & 0x7F] = v; return; }
     riot_write(a, v);
+}
+
+/* Address of an indexed access. When the index crosses a page the 6507 first
+ * reads the address without the carry: that read is real, so it can switch
+ * banks or destroy a byte of the Superchip. */
+static inline uint16_t INDEXED(uint16_t base, uint8_t i)
+{
+    uint16_t ea = (uint16_t)(base + i);
+    if (!dpc_on && ((base ^ ea) & 0xFF00)) {
+        uint16_t a = (uint16_t)((base & 0x1F00) | (ea & 0xFF));
+        if (a >= 0x1000) {
+            if (a >= hot_lo && a < hot_lo + nbanks) bank = a - hot_lo;
+            else if (sc_on && a < 0x1080) { sc_faults++; sc_ram[a & 0x7F] = 0xFF; }
+        }
+    }
+    return ea;
 }
 
 /* opcode/operand fetch (does not trigger bank switching) */

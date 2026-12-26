@@ -172,7 +172,8 @@ void player_panel(void)
         mu_Container *cnt = mu_get_current_container(ui);
         if (!cnt->open) { player_close(); mu_end_window(ui); return; }
         mu_layout_row(ui, 1, (int[]){ -1 }, 0);
-        snprintf(buf, sizeof buf, "%d lines   ARM %u / %u instructions (VBLANK / OVERSCAN)%s",
+        if (!a26emu_is_cdfj()) snprintf(buf, sizeof buf, "%d lines%s%s", lines, a26emu_superchip() ? "   Superchip" : "", paused ? "   PAUSED" : "");
+        else snprintf(buf, sizeof buf, "%d lines   ARM %u / %u instructions (VBLANK / OVERSCAN)%s",
                  lines, arm_vb, arm_os, paused ? "   PAUSED" : "");
         mu_label(ui, buf);
         mu_layout_row(ui, 1, (int[]){ -1 }, 256 * 2 + 4);

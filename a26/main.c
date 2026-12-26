@@ -3,6 +3,7 @@
  *
  *   a26 new <name> [--template t] [--pal] [--no-avox]   create a project
  *   a26 make <name> [--game g] ...                     complete game, no code
+ *   a26 new|make <name> --cart 4k|8k|16k|32k ...       cartridge without an ARM
  *   a26 export [file.bin]                              build and copy the ROM
  *   a26 library list|add                               ready-made assets
  *   a26 build                                          build build/<name>.bin
@@ -40,6 +41,7 @@
 #include "pftemplates.h"
 #include "library.h"
 #include "maker.h"
+#include "classic_maker.h"
 
 static a26_project proj;
 static char err[1024];
@@ -103,6 +105,35 @@ static void name_from_folder(const char *dir)
     proj.name[k] = 0;
 }
 
+static int name_in(const char *const *names, const char *v);
+
+/* --cart 4k|8k|16k|32k [--superchip]: 1 if it is there and right, 0 without
+ * it (or with cdfj), -1 if it is wrong */
+static int classic_options(int argc, char **argv, const char *name)
+{
+    const char *cart = opt(argc, argv, "--cart", "cdfj");
+    if (!strcmp(cart, "cdfj")) return 0;
+    char low[8] = "";
+    for (int i = 0; cart[i] && i < 7; i++) low[i] = (char)tolower((unsigned char)cart[i]);
+    if (!cart_kb(low)) return fail("--cart is cdfj, 4k, 8k, 16k or 32k, not %s", cart), -1;
+    project_defaults(&proj, name);
+    name_from_folder(name);
+    strcpy(proj.cart, low);
+    proj.superchip = flag(argc, argv, "--superchip");
+    if (proj.superchip && cart_kb(low) == 4) return fail("%s", "the Superchip needs --cart 8k or more"), -1;
+    if (flag(argc, argv, "--pal")) project_set_pal(&proj, 0);
+    if (flag(argc, argv, "--no-avox")) proj.avox = 0;
+    return 1;
+}
+
+static int unknown_classic(const char *g)
+{
+    fprintf(stderr, "a26: no Classic game \"%s\":", g);
+    for (int i = 0; i < classic_games(); i++) fprintf(stderr, " %s", classic_game_get(i)->name);
+    fprintf(stderr, "\n");
+    return 1;
+}
+
 static int cmd_new(int argc, char **argv)
 {
     const char *name = argc > 1 && argv[1][0] != '-' ? argv[1] : NULL;
@@ -111,13 +142,25 @@ static int cmd_new(int argc, char **argv)
     if (!name) return fail("%s", "usage: a26 new <name> [--template t]\n"
                                  "  templates: rad (scenes, no code), collect, shooter, platformer, pong, breakout, racer, blank");
     if (file_exists(name)) return fail("%s already exists", name);
+    int cl = classic_options(argc, argv, name);
+    if (cl < 0) return 1;
+    if (cl) {
+        maker_options o;
+        int g = classic_game_find(tpl);
+        if (g < 0) return unknown_classic(tpl);
+        classic_defaults(&o, g);
+        if (classic_make(name, templates_root(), &o, &proj, err, sizeof err)) return fail("%s", err);
+        printf("Created %s from the Classic %s template, %s%s.\n  cd %s && a26 run\n", name, tpl, proj.cart,
+               proj.superchip ? " with Superchip" : "", name);
+        return 0;
+    }
     snprintf(src, sizeof src, "%s/%s", templates_root(), tpl);
     if (!file_exists(src)) return fail("no template \"%s\" (rad, collect, shooter, platformer, pong, breakout, racer, blank)", tpl);
     copy_tree(src, name);
     snprintf(path, sizeof path, "%s/project.toml", name);
     if (project_load(path, &proj, err, sizeof err)) project_defaults(&proj, name);
     name_from_folder(name);
-    if (flag(argc, argv, "--pal")) project_set_pal(&proj, project_has_scenes(name));
+    if (flag(argc, argv, "--pal")) { project_set_pal(&proj, project_has_scenes(name)); maker_pal(name); }
     if (project_has_scenes(name)) proj.user_display = 0;     /* the engine uses that display data */
     if (flag(argc, argv, "--no-avox")) proj.avox = 0;
     project_save(path, &proj);
@@ -129,6 +172,10 @@ static int cmd_new(int argc, char **argv)
 
 static int build_assets(void)
 {
+    if (project_classic(&proj)) {
+        if (classic_assets(".", &proj, err, sizeof err)) return fail("%s", err);
+        return 0;
+    }
     if (config_write("build/a26_config.h.tmp", &proj)) return fail("%s", "cannot write build/a26_config.h");
     replace_if_changed("build/a26_config.h.tmp", "build/a26_config.h");
     replace_if_changed("build/a26_config.asm.tmp", "build/a26_config.asm");
@@ -176,11 +223,43 @@ static void lint(void)
                             "      each one is a loop of 40-100 instructions. Use shifts (x >> 3), fx_div8() or a table.\n");
 }
 
+/* A message of cc2600, the way other compilers say it ("src/game.c:12: ..."):
+ * Studio and the editors jump to that line. */
+static void classic_error(const char *l)
+{
+    char msg[600], file[300];
+    int line;
+    const char *on = l;
+    while ((on = strstr(on, " on line ")) && sscanf(on, " on line %d of %299[^ (]", &line, file) != 2) on++;
+    if (!on) { fprintf(stderr, "%s\n", l); return; }
+    snprintf(msg, sizeof msg, "%.*s", (int)(on - l), l);
+    if (strstr(msg, "expected ") && strlen(msg) > 90)       /* the whole grammar */
+        snprintf(msg, sizeof msg, "Syntax error: something is missing or not allowed here; look also at the end of the line before (a ; or a parenthesis)");
+    fprintf(stderr, "%s:%d: error: %s\n", file, line, msg);
+}
+
 static int cmd_build(int argc, char **argv)
 {
     const char *scene = opt(argc, argv, "--scene", NULL);
     if (scene) setenv("A26_TEST_SCENE", scene, 1); else unsetenv("A26_TEST_SCENE");
     if (load_project() || build_assets()) return 1;
+    if (project_classic(&proj)) {
+        if (scene) return fail("%s", "--scene is for CDFJ projects");
+        if (classic_compile(&proj, err, sizeof err)) {
+            char *cl = file_read("build/make.log", NULL);
+            if (cl && !strcmp(err, "build failed")) {
+                for (char *l = strtok(cl, "\n"); l; l = strtok(NULL, "\n"))       /* without the report of -v */
+                    if (strstr(l, "rror") || strstr(l, "too long") || strstr(l, "arning")) classic_error(l);
+                free(cl);
+                cl = file_read("build/make.log", NULL);
+                if (cl) classic_explain(&proj, cl);
+            }
+            free(cl);
+            return fail("%s", err);
+        }
+        printf("build/%s.bin\n", proj.name);
+        return 0;
+    }
     int r = run_cmd("make -s -f '%s/mk/a26.mk' NAME='%s' A26_SDK='%s' CC2600_INC='%s' %s > build/make.log 2>&1",
                     sdk_root(), proj.name, sdk_root(), cc2600_headers(),
                     getenv("CC2600") ? "CC2600=\"$CC2600\"" : "");
@@ -201,7 +280,7 @@ static int load_rom(void)
     unsigned char *rom = (unsigned char *)file_read(path, &n);
     if (!rom || a26emu_load(rom, n)) { free(rom); return fail("cannot load %s", path); }
     free(rom);
-    a26emu_avox(proj.avox || (project_has_scenes(".") & SCENES_SAVE));
+    a26emu_avox(project_classic(&proj) ? classic_avox(".", &proj) : proj.avox || (project_has_scenes(".") & SCENES_SAVE));
     a26emu_set_pal(!strcmp(proj.standard, "PAL"));
     a26emu_keypad(!strcmp(proj.controllers, "keypad"), 0);
     return 0;
@@ -226,6 +305,7 @@ static int cmd_check(int argc, char **argv)
     static uint32_t vb_hist[4096];
     int pal = !strcmp(proj.standard, "PAL"), want = pal ? 312 : 262;
     if (cmd_build(argc, argv) || load_rom()) return 1;
+    if (project_classic(&proj)) return classic_check(&proj, frames, bot_input);
     for (int f = 0; f < frames; f++) {
         bot_input(f);
         int l = a26emu_frame();
@@ -324,6 +404,7 @@ static int cmd_profile(int argc, char **argv)
     int nf = 0;
     unsigned long long total = 0;
     char line[512];
+    if (project_classic(&proj)) return fail("%s", "a26 profile measures the ARM; a26 check measures this cartridge");
     if (cmd_build(argc, argv) || load_rom()) return 1;
     int from = atoi(opt(argc, argv, "--from", "0"));
     for (int f = 0; f < from; f++) { bot_input(f); a26emu_frame(); }
@@ -404,7 +485,7 @@ static int cmd_run(int argc, char **argv)
     if (cmd_build(argc, argv)) return 1;
     snprintf(rom, sizeof rom, "build/%s.bin", proj.name);
     if (!flag(argc, argv, "--emu") && !run_cmd("command -v stella > /dev/null")) {
-        int avox = proj.avox || (project_has_scenes(".") & SCENES_SAVE) || flag(argc, argv, "--avox");
+        int avox = project_classic(&proj) ? classic_avox(".", &proj) : proj.avox || (project_has_scenes(".") & SCENES_SAVE) || flag(argc, argv, "--avox");
         const char *lc = !strcmp(proj.controllers, "paddles") ? "-lc Paddles" : !strcmp(proj.controllers, "keypad") ? "-lc Keyboard" : "";
         return run_cmd("stella %s %s '%s'", lc, avox ? "-rc AtariVox" : "", rom);
     }
@@ -488,22 +569,30 @@ static int cmd_make(int argc, char **argv)
                "                [--music song|none] [--title TEXT] [--seed n] [--two-players]\n"
                "                [--save-scores] [--pal] [--out file.bin]\n\nGames:\n");
         for (int i = 0; i < maker_games(); i++) printf("  %-10s %s\n", maker_game_get(i)->name, maker_game_get(i)->desc);
+        printf("\nGames for a plain cartridge (--cart 4k|8k|16k|32k [--superchip] [--arena 1..3]):\n");
+        for (int i = 0; i < classic_games(); i++) if (classic_game_get(i)->makes)
+            printf("  %-10s %s (%dk%s)\n", classic_game_get(i)->name, classic_game_get(i)->desc, classic_game_get(i)->min_kb,
+                   classic_game_get(i)->superchip ? " with Superchip" : " or more");
         printf("\nSprites and songs: a26 library list\n");
         return !name;
     }
     maker_options o;
-    const char *g = opt(argc, argv, "--game", "maze");
-    int k = maker_game_find(g);
+    int cl = classic_options(argc, argv, name);
+    if (cl < 0) return 1;
+    const char *g = opt(argc, argv, "--game", cl ? "catch" : "maze");
+    int k = cl ? classic_game_find(g) : maker_game_find(g);
+    if (cl && k < 0) return unknown_classic(g);
     if (k < 0) return fail("no game \"%s\" (a26 make list)", g);
     if (file_exists(name)) return fail("%s already exists", name);
-    maker_defaults(&o, k);
+    if (cl) classic_defaults(&o, k); else maker_defaults(&o, k);
     const char *v;
     if ((v = opt(argc, argv, "--hero", NULL))) snprintf(o.hero, sizeof o.hero, "%s", v);
     if ((v = opt(argc, argv, "--enemy", NULL))) snprintf(o.enemy, sizeof o.enemy, "%s", v);
     if ((v = opt(argc, argv, "--item", NULL))) snprintf(o.item, sizeof o.item, "%s", v);
     if ((v = opt(argc, argv, "--music", NULL))) snprintf(o.song, sizeof o.song, "%s", v);
     if (!strcmp(o.song, "none")) o.song[0] = 0;
-    o.levels = atoi(opt(argc, argv, "--levels", "3"));
+    o.levels = cl ? atoi(opt(argc, argv, "--arena", "1")) : atoi(opt(argc, argv, "--levels", "3"));
+    if (cl && (o.levels < 1 || o.levels > 3)) return fail("%s", "--arena 1, 2 or 3");
     o.seed = (unsigned)atoi(opt(argc, argv, "--seed", "1"));
     o.two = flag(argc, argv, "--two-players");
     o.save = flag(argc, argv, "--save-scores");
@@ -518,12 +607,17 @@ static int cmd_make(int argc, char **argv)
     char outp[2200] = "", cwd[1024];
     if (out && out[0] != '/' && getcwd(cwd, sizeof cwd)) snprintf(outp, sizeof outp, "%s/%s", cwd, out);
     else if (out) snprintf(outp, sizeof outp, "%s", out);
-    project_defaults(&proj, name);
-    name_from_folder(name);
-    if (flag(argc, argv, "--pal")) project_set_pal(&proj, 1);
-    if (maker_create(name, &o, &proj, err, sizeof err)) return fail("%s", err);
+    if (!cl) {
+        project_defaults(&proj, name);
+        name_from_folder(name);
+        if (flag(argc, argv, "--pal")) project_set_pal(&proj, 1);
+    }
+    if (cl) {
+        if (classic_make(name, templates_root(), &o, &proj, err, sizeof err)) return fail("%s", err);
+    } else if (maker_create(name, &o, &proj, err, sizeof err)) return fail("%s", err);
     if (chdir(name)) return fail("cannot enter %s", name);
-    printf("%s: %s game, %d level%s, no code\n", name, g, o.levels, o.levels > 1 ? "s" : "");
+    if (cl) printf("%s: %s game, %s%s cartridge\n", name, g, proj.cart, proj.superchip ? " Superchip" : "");
+    else printf("%s: %s game, %d level%s, no code\n", name, g, o.levels, o.levels > 1 ? "s" : "");
     char *args[2] = { "export", outp };
     if (outp[0] ? cmd_export(2, args) : cmd_build(1, args)) return 1;
     printf("Play it:   cd %s && a26 play\nChange it: vcs-studio %s\n", name, name);
@@ -631,6 +725,18 @@ static int cmd_kernel(int argc, char **argv)
 {
     char src[2300];
     if (argc < 2 || strcmp(argv[1], "eject")) return fail("%s", "usage: a26 kernel eject");
+    if (project_classic(&proj)) {
+        size_t n;
+        if (file_exists("kernel/classic_kernel.asm")) return fail("%s", "kernel/classic_kernel.asm already exists");
+        dir_make("kernel");
+        snprintf(src, sizeof src, "%s/classic/classic_kernel.asm", sdk_root());
+        char *d = file_read(src, &n);
+        if (!d || file_write("kernel/classic_kernel.asm", d, n)) { free(d); return fail("cannot copy %s", src); }
+        free(d);
+        printf("kernel/classic_kernel.asm now draws this project. Count the cycles of every line you\n"
+               "touch, and run a26 check: a line of more than 76 shows as a longer frame.\n");
+        return 0;
+    }
     if (file_exists("kernel/a26_kernel.c")) return fail("%s", "kernel/ already exists");
     dir_make("kernel");
     const char *files[] = { "a26_kernel.c", "a26_kernel.asm" };
@@ -704,15 +810,17 @@ static int cmd_debug(int argc, char **argv)
 
 static int usage(void)
 {
-    printf("VCS Studio %s - Atari 2600 development in C (CDFJ)  %s\n\n"
+    printf("VCS Studio %s - Atari 2600 development in C  %s\n\n"
            "usage: a26 <command> [options]\n\n"
            "  make <name> [--game g]    a complete game without code, up to the .bin (a26 make list)\n"
            "  new <name> [--template t] [--pal] [--no-avox]   create a project\n"
            "            templates: blank, collect, shooter, platformer, rad, pong, breakout, racer\n"
+           "  make|new <name> --cart 4k|8k|16k|32k [--superchip]   Classic: a cartridge without an ARM\n"
+           "            games: blank, catch, shooter, duel, climber, maze, bricks\n"
            "  build [--scene s]         build build/<name>.bin (--scene: start at scene s, for testing)\n"
            "  play [file.bin]           build and play in the built-in emulator (or play a ROM)\n"
            "  run [--emu] [--avox]      build and play in Stella (built-in emulator without it)\n"
-           "  check [--frames n]        scanlines, ARM budget, ROM/RAM map\n"
+           "  check [--frames n]        scanlines, time (ARM or 6507), ROM and RAM left\n"
            "  debug                     interactive debugger (breakpoints, RAM, display data)\n"
            "  import sprite|playfield|logo f.png, import song f.mid   create an asset from a file\n"
            "                         (playfield --wide: 40 columns, asymmetric)\n"
@@ -743,7 +851,8 @@ static int cmd_playfield(int argc, char **argv, int in_project)
         for (int i = 0; i < pft_count(); i++) printf("  %-10s %s\n", pft_get(i)->name, pft_get(i)->desc);
         return 0;
     }
-    int wide = flag(argc, argv, "--wide") || (in_project && proj.asym);
+    int classic = in_project && project_classic(&proj);
+    int wide = !classic && (flag(argc, argv, "--wide") || (in_project && proj.asym));
     unsigned seed = (unsigned)atoi(opt(argc, argv, "--seed", "0"));
     uint64_t rows[64];
     int rh, n, t;
@@ -775,7 +884,9 @@ static int cmd_playfield(int argc, char **argv, int in_project)
         size_t k = 0;
         for (const char *q = argv[2]; *q && k + 1 < sizeof up; q++) up[k++] = (char)(isalnum((unsigned char)*q) ? toupper((unsigned char)*q) : '_');
         up[k] = 0;
-        printf("%s: %s template, %d rows of %d lines (%d lines tall), %d columns\n"
+        if (project_classic(&proj))
+            printf("%s: %s template\n  show it with pf_load(PF_%s)\n", path, from, up);
+        else printf("%s: %s template, %d rows of %d lines (%d lines tall), %d columns\n"
                "  draw it with pf_load%s(pf_%s, PF_%s_ROWS, PF_%s_HEIGHT, y) or name it in a scene\n",
                path, from, n, rh, n * rh, wide ? 40 : 16, wide ? "40" : "", argv[2], up, up);
         return 0;

@@ -50,7 +50,7 @@ static int thumbnail(int i, int selected)
 }
 
 /* One row of buttons, the selected one marked; returns 1 when it changes. */
-static int choice(const char *const *names, int n, int w, int *sel)
+int choice(const char *const *names, int n, int w, int *sel)
 {
     int ch = 0, widths[12] = { 0 };
     for (int i = 0; i < n && i < 12; i++) widths[i] = w;
@@ -69,14 +69,14 @@ static int choice(const char *const *names, int n, int w, int *sel)
 }
 
 /* Sprites of the given groups (bits); returns 1 when name changes. */
-static int sprite_choice(const char *label, int groups, char *name, size_t n)
+int sprite_choice(const char *label, int groups, char *name, size_t n)
 {
-    int ch = 0, k = 0, widths[17];
-    for (int i = 0; i < 17; i++) widths[i] = i ? 37 : 60;
+    int ch = 0, k = 0, widths[16];
+    for (int i = 0; i < 16; i++) widths[i] = i ? 37 : 60;
     for (int i = 0; i < lib_sprites(); i++) {
         if (!(groups >> lib_sprite_get(i)->group & 1)) continue;
-        if (k % 16 == 0) {
-            mu_layout_row(ui, 17, widths, 28);
+        if (k % 15 == 0) {
+            mu_layout_row(ui, 16, widths, 28);
             mu_label(ui, k ? "" : label);
         }
         k++;

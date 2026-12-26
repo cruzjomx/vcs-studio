@@ -155,7 +155,7 @@ static void load_names(void)
 {
     char path[1400];
     nnames = 0;
-    snprintf(path, sizeof path, "%s/arm/a26.h", sdk_root());
+    snprintf(path, sizeof path, project_classic(&project) ? "%s/classic/classic.h" : "%s/arm/a26.h", sdk_root());
     scan_header(path);
     snprintf(path, sizeof path, "%s/build/assets.h", project_dir);
     scan_header(path);

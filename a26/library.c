@@ -111,6 +111,10 @@ static const lib_sprite sprites[] = {
       "...XX..." "..XXXX.." ".XXXXXX." "..XXXX.." ".XXXXXX." "XXXXXXXX" "...XX..." "...XX..." "...XX..." "..XXXX..", { 0xC8, 0x24 } },
     { "cloud", LIB_OTHER, 5, 1,
       "...XX..." "..XXXXX." ".XXXXXXX" "XXXXXXXX" ".XXXXXX.", { 0x0E, 0x0C } },
+    { "paddle", LIB_OTHER, 14, 1,
+      "...XX..." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "..XXXX.." "...XX...",
+      { 0x0E, 0x9A } },
+    { "bat-wide", LIB_OTHER, 3, 1, ".XXXXXX." "XXXXXXXX" ".XXXXXX.", { 0x0E, 0x0A } },
 };
 
 static const lib_sound sounds[] = {

@@ -11,7 +11,8 @@
 #include "assets.h"
 #include "speech.h"
 
-static const char *kind_name[] = { "sprite", "playfield", "sfx", "song", "phrase", "logo", "scene" };
+static const char *kind_name[] = { "sprite", "playfield", "sfx", "song", "phrase", "logo", "scene", "text" };
+const char *const pf_margins[] = { "extend", "wall", "empty", NULL };
 
 static int index_of(const char *const *names, const char *v, int def)
 {
@@ -39,6 +40,9 @@ void asset_new(asset *a, int kind, const char *name)
     for (int i = 0; i < MAX_HEIGHT; i++) a->color[i] = 0x0E;
     a->rows = 12; a->row_height = 16; a->pf_w = 16;
     if (kind == A_LOGO) a->rows = 16;
+    if (kind == A_PLAYFIELD && project_classic(&project)) { a->rows = 22; a->row_height = 8; for (int i = 0; i < 22; i++) a->color[i] = 0x1C; }
+    if (kind == A_TEXT)
+        for (int i = 0; i < 6 && name[i]; i++) a->text[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 32 : name[i] == '_' ? ' ' : name[i]);
     a->nsfx = 8;
     for (int i = 0; i < 8; i++) { a->sfx[i][0] = 4; a->sfx[i][1] = (uint8_t)(8 + i); a->sfx[i][2] = (uint8_t)(15 - i * 2); }
     a->volume = 8; a->loop = 1;
@@ -56,7 +60,7 @@ void asset_new(asset *a, int kind, const char *name)
 
 static int kind_of(const char *t)
 {
-    for (int i = 0; i < 7; i++) if (!strcmp(t, kind_name[i])) return i;
+    for (int i = 0; i < A_SOURCE; i++) if (!strcmp(t, kind_name[i])) return i;
     return -1;
 }
 
@@ -116,6 +120,13 @@ int asset_load(asset *a, const char *path)
         a->pf_w = json_int(j, "width", 16) == 40 ? 40 : 16;
         for (int r = 0; rows && r < rows->n && r < MAX_PF_ROWS; r++, a->rows++) a->pf[r] = bits_of(rows->kids[r].str, a->pf_w);
         a->row_height = json_int(j, "row_height", 8);
+        /* Classic: a color per row and the margins */
+        const jval *rc = json_get(j, "row_colors");
+        int solid = json_int(j, "color", 0x1C);
+        for (int r = 0; r < MAX_HEIGHT; r++)
+            a->color[r] = (uint8_t)(json_as_int(rc && rc->type == J_ARR && r < rc->n ? &rc->kids[r] : NULL, solid) & 0xFE);
+        const char *mg = json_str(j, "margin", "extend");
+        for (int k2 = 0; k2 < 3; k2++) if (!strcmp(mg, pf_margins[k2])) a->margin = k2;
     } else if (k == A_LOGO) {
         const jval *rows = json_get(j, "rows"), *col = json_get(j, "colors");
         int solid = json_int(j, "color", 0x0E);
@@ -218,6 +229,8 @@ int asset_load(asset *a, const char *path)
         const jval *env = json_get(j, "envelope");
         a->nenv = 0;
         for (int i = 0; env && i < env->n && i < 32; i++) a->env[a->nenv++] = (uint8_t)json_as_int(&env->kids[i], 15);
+    } else if (k == A_TEXT) {
+        snprintf(a->text, sizeof a->text, "%s", json_str(j, "text", ""));
     } else if (k == A_PHRASE) {
         snprintf(a->text, sizeof a->text, "%s", json_str(j, "text", ""));
         snprintf(a->wav, sizeof a->wav, "%s", json_str(j, "wav", ""));
@@ -283,7 +296,19 @@ int asset_save(asset *a)
         fprintf(f, "]\n");
     } else if (a->kind == A_PLAYFIELD) {
         if (a->pf_w == 40) fprintf(f, "  \"width\": 40,\n");
-        fprintf(f, "  \"row_height\": %d,\n  \"rows\": [\n", a->row_height);
+        fprintf(f, "  \"row_height\": %d,\n", a->row_height);
+        if (project_classic(&project)) {
+            int one = 1;
+            for (int r = 1; r < a->rows && r < MAX_HEIGHT; r++) one &= a->color[r] == a->color[0];
+            fprintf(f, "  \"margin\": \"%s\",\n", pf_margins[a->margin]);
+            if (one) fprintf(f, "  \"color\": \"0x%02X\",\n", a->color[0]);
+            else {
+                fprintf(f, "  \"row_colors\": [");
+                for (int r = 0; r < a->rows && r < MAX_HEIGHT; r++) fprintf(f, "%s\"0x%02X\"", r ? ", " : "", a->color[r]);
+                fprintf(f, "],\n");
+            }
+        }
+        fprintf(f, "  \"rows\": [\n");
         for (int r = 0; r < a->rows; r++) {
             char row[41];
             for (int b = 0; b < a->pf_w; b++) row[b] = (a->pf[r] >> (a->pf_w - 1 - b)) & 1 ? 'X' : '.';
@@ -383,6 +408,8 @@ int asset_save(asset *a)
             fprintf(f, " }%s\n", i + 1 < sc->nrules ? "," : "");
         }
         if (sc->nrules) fprintf(f, "  ]\n");
+    } else if (a->kind == A_TEXT) {
+        fprintf(f, "  \"text\": \"%s\"\n", a->text);
     } else if (a->kind == A_PHRASE) {
         fprintf(f, "  \"text\": \"%s\",\n", a->text);
         if (a->wav[0]) fprintf(f, "  \"wav\": \"%s\",\n  \"rate\": %d,\n", a->wav, a->rate);

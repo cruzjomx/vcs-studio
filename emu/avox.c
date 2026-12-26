@@ -154,8 +154,10 @@ uint8_t avox_swcha(uint8_t value, uint8_t ddr, uint8_t out)
     (void)out;
     if (!attached) return value;
     rx_poll();
-    if (!(ddr & 2)) value = (uint8_t)((value & ~2) | 2);          /* always ready */
-    if (!(ddr & 4)) value = (uint8_t)((value & ~4) | ((sda_m && sda_s) ? 4 : 0));
+    /* Always READY (bit 1 stays high). The lines are pulled down by whoever
+     * wants a 0, so a second joystick on the same port goes on working: the
+     * player does not have to choose between them. */
+    if (!(ddr & 4) && !(sda_m && sda_s)) value &= (uint8_t)~4;
     return value;
 }
 

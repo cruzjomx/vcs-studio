@@ -24,6 +24,8 @@ int state_size(void); void state_save(void *p); void state_load(const void *p);
 #define STD __attribute__((section("emust")))
 int dpc_on;
 STD int dpc_ff;
+int sc_on, sc_faults;
+STD uint8_t sc_ram[128];               /* Superchip */
 STD uint8_t dpc_mem[8192];             /* Harmony RAM at 0x40000000 (display data at 0x800 for CDFJ) */
 STD uint16_t dpc_cnt[8];
 STD uint8_t dpc_top[8], dpc_bot[8];
@@ -125,6 +127,7 @@ void cdfj_write(uint16_t o, uint8_t v)
 }
 void emu_load_cdfj(const uint8_t *rom)
 {
+    sc_on = 0;
     dpc_on = 2; dpc_ff = 0;
     for (int b = 0; b < 7; b++) memcpy(rom_data[b], rom + 0x1000 + b * 4096, 4096);
     memset(dpc_mem, 0, sizeof dpc_mem);
@@ -137,14 +140,31 @@ void emu_load_cdfj(const uint8_t *rom)
 }
 void emu_load_dpc(const uint8_t *rom)
 {
+    sc_on = 0;
     dpc_on = 1; dpc_ff = 0;
     for (int b = 0; b < 6; b++) memcpy(rom_data[b], rom + 0xC00 + b * 4096, 4096);
     memset(dpc_mem, 0, sizeof dpc_mem);
     memcpy(dpc_mem + 0xC00, rom + 0x6C00, 5 * 1024);
     nbanks = 6; hot_lo = 0x7FFF;
 }
+/* A bank switched cartridge has a Superchip when the first 256 bytes of every
+ * bank are filler: the RAM hides them (the same test that Stella does). */
+static int has_superchip(const uint8_t *rom, int len)
+{
+    if (len < 8192) return 0;
+    for (int b = 0; b < len; b += 4096)
+        for (int i = 1; i < 256; i++) if (rom[b + i] != rom[b]) return 0;
+    return 1;
+}
+int emu_superchip(void) { return sc_on; }
+int emu_superchip_faults(void) { return sc_faults; }
+uint8_t *emu_superchip_ram(void) { return sc_ram; }
 void emu_load(const uint8_t *rom, int len)
 {
+    dpc_on = 0;
+    sc_on = has_superchip(rom, len);
+    sc_faults = 0;
+    for (int i = 0; i < 128; i++) sc_ram[i] = (uint8_t)(i * 37 + 11);   /* power-up garbage */
     memcpy(rom_data, rom, len);
     nbanks = len / 4096; hot_lo = nbanks == 8 ? 0x1FF4 : nbanks == 4 ? 0x1FF6 : 0x1FF8;
 }

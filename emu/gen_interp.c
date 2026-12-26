@@ -73,7 +73,7 @@ void interp_step(void)
     case 0x11: { /* ORA indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A |= v; NZ(A); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A |= v; NZ(A); }
         break; }
     case 0x14: { /* NOP zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -97,7 +97,7 @@ void interp_step(void)
     case 0x19: { /* ORA absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A |= v; NZ(A); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A |= v; NZ(A); }
         break; }
     case 0x1A: { /* NOP imp */
         PC = (uint16_t)(pc0 + 1);
@@ -106,17 +106,17 @@ void interp_step(void)
     case 0x1C: { /* NOP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
         break; }
     case 0x1D: { /* ORA absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A |= v; NZ(A); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A |= v; NZ(A); }
         break; }
     case 0x1E: { /* ASL absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); fC = v >> 7; v <<= 1; NZ(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); fC = v >> 7; v <<= 1; NZ(v); WR(ea, v); }
         break; }
     case 0x20: { /* JSR abs */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
@@ -179,7 +179,7 @@ void interp_step(void)
     case 0x31: { /* AND indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A &= v; NZ(A); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A &= v; NZ(A); }
         break; }
     case 0x34: { /* NOP zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -203,7 +203,7 @@ void interp_step(void)
     case 0x39: { /* AND absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A &= v; NZ(A); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A &= v; NZ(A); }
         break; }
     case 0x3A: { /* NOP imp */
         PC = (uint16_t)(pc0 + 1);
@@ -212,17 +212,17 @@ void interp_step(void)
     case 0x3C: { /* NOP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
         break; }
     case 0x3D: { /* AND absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A &= v; NZ(A); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A &= v; NZ(A); }
         break; }
     case 0x3E: { /* ROL absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); { uint8_t c = fC; fC = v >> 7; v = (uint8_t)((v << 1) | c); } NZ(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); { uint8_t c = fC; fC = v >> 7; v = (uint8_t)((v << 1) | c); } NZ(v); WR(ea, v); }
         break; }
     case 0x40: { /* RTI imp */
         PC = (uint16_t)(pc0 + 1);
@@ -285,7 +285,7 @@ void interp_step(void)
     case 0x51: { /* EOR indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A ^= v; NZ(A); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A ^= v; NZ(A); }
         break; }
     case 0x54: { /* NOP zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -309,7 +309,7 @@ void interp_step(void)
     case 0x59: { /* EOR absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A ^= v; NZ(A); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A ^= v; NZ(A); }
         break; }
     case 0x5A: { /* NOP imp */
         PC = (uint16_t)(pc0 + 1);
@@ -318,17 +318,17 @@ void interp_step(void)
     case 0x5C: { /* NOP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
         break; }
     case 0x5D: { /* EOR absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A ^= v; NZ(A); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A ^= v; NZ(A); }
         break; }
     case 0x5E: { /* LSR absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); fC = v & 1; v >>= 1; NZ(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); fC = v & 1; v >>= 1; NZ(v); WR(ea, v); }
         break; }
     case 0x60: { /* RTS imp */
         PC = (uint16_t)(pc0 + 1);
@@ -390,7 +390,7 @@ void interp_step(void)
     case 0x71: { /* ADC indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_adc(v); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_adc(v); }
         break; }
     case 0x74: { /* NOP zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -414,7 +414,7 @@ void interp_step(void)
     case 0x79: { /* ADC absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_adc(v); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_adc(v); }
         break; }
     case 0x7A: { /* NOP imp */
         PC = (uint16_t)(pc0 + 1);
@@ -423,17 +423,17 @@ void interp_step(void)
     case 0x7C: { /* NOP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
         break; }
     case 0x7D: { /* ADC absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); op_adc(v); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); op_adc(v); }
         break; }
     case 0x7E: { /* ROR absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); { uint8_t c = fC; fC = v & 1; v = (uint8_t)((v >> 1) | (c << 7)); } NZ(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); { uint8_t c = fC; fC = v & 1; v = (uint8_t)((v >> 1) | (c << 7)); } NZ(v); WR(ea, v); }
         break; }
     case 0x80: { /* NOP imm */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -516,7 +516,7 @@ void interp_step(void)
     case 0x91: { /* STA indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(6); WR(ea, A); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(6); WR(ea, A); }
         break; }
     case 0x94: { /* STY zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -545,7 +545,7 @@ void interp_step(void)
     case 0x99: { /* STA absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(5); WR(ea, A); }
+        { uint16_t ea = INDEXED(o, Y); CYC(5); WR(ea, A); }
         break; }
     case 0x9A: { /* TXS imp */
         PC = (uint16_t)(pc0 + 1);
@@ -554,7 +554,7 @@ void interp_step(void)
     case 0x9D: { /* STA absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(5); WR(ea, A); }
+        { uint16_t ea = INDEXED(o, X); CYC(5); WR(ea, A); }
         break; }
     case 0xA0: { /* LDY imm */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -639,12 +639,12 @@ void interp_step(void)
     case 0xB1: { /* LDA indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = v; NZ(A); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = v; NZ(A); }
         break; }
     case 0xB3: { /* LAX indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = X = v; NZ(A); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = X = v; NZ(A); }
         break; }
     case 0xB4: { /* LDY zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -673,7 +673,7 @@ void interp_step(void)
     case 0xB9: { /* LDA absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = v; NZ(A); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = v; NZ(A); }
         break; }
     case 0xBA: { /* TSX imp */
         PC = (uint16_t)(pc0 + 1);
@@ -682,22 +682,22 @@ void interp_step(void)
     case 0xBC: { /* LDY absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); Y = v; NZ(Y); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); Y = v; NZ(Y); }
         break; }
     case 0xBD: { /* LDA absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A = v; NZ(A); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); A = v; NZ(A); }
         break; }
     case 0xBE: { /* LDX absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); X = v; NZ(X); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); X = v; NZ(X); }
         break; }
     case 0xBF: { /* LAX absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = X = v; NZ(A); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); A = X = v; NZ(A); }
         break; }
     case 0xC0: { /* CPY imm */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -780,12 +780,12 @@ void interp_step(void)
     case 0xD1: { /* CMP indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_cmp(A, v); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_cmp(A, v); }
         break; }
     case 0xD3: { /* DCP indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(8); uint8_t v = RD(ea); v--; op_cmp(A, v); WR(ea, v); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(8); uint8_t v = RD(ea); v--; op_cmp(A, v); WR(ea, v); }
         break; }
     case 0xD4: { /* NOP zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -814,7 +814,7 @@ void interp_step(void)
     case 0xD9: { /* CMP absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_cmp(A, v); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_cmp(A, v); }
         break; }
     case 0xDA: { /* NOP imp */
         PC = (uint16_t)(pc0 + 1);
@@ -823,27 +823,27 @@ void interp_step(void)
     case 0xDB: { /* DCP absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(7); uint8_t v = RD(ea); v--; op_cmp(A, v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, Y); CYC(7); uint8_t v = RD(ea); v--; op_cmp(A, v); WR(ea, v); }
         break; }
     case 0xDC: { /* NOP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
         break; }
     case 0xDD: { /* CMP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); op_cmp(A, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); op_cmp(A, v); }
         break; }
     case 0xDE: { /* DEC absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); v--; NZ(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); v--; NZ(v); WR(ea, v); }
         break; }
     case 0xDF: { /* DCP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); v--; op_cmp(A, v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); v--; op_cmp(A, v); WR(ea, v); }
         break; }
     case 0xE0: { /* CPX imm */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -931,12 +931,12 @@ void interp_step(void)
     case 0xF1: { /* SBC indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_sbc(v); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(5 + (((bp & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_sbc(v); }
         break; }
     case 0xF3: { /* ISB indy */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
         PC = (uint16_t)(pc0 + 2);
-        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = (uint16_t)(bp + Y); CYC(8); uint8_t v = RD(ea); v++; op_sbc(v); WR(ea, v); }
+        { uint16_t bp = (uint16_t)(RD(o) | (RD((uint8_t)(o + 1)) << 8)); uint16_t ea = INDEXED(bp, Y); CYC(8); uint8_t v = RD(ea); v++; op_sbc(v); WR(ea, v); }
         break; }
     case 0xF4: { /* NOP zpx */
         uint8_t o = FETCH((uint16_t)(pc0 + 1));
@@ -965,7 +965,7 @@ void interp_step(void)
     case 0xF9: { /* SBC absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_sbc(v); }
+        { uint16_t ea = INDEXED(o, Y); CYC(4 + (((o & 0xFF) + Y) >> 8)); uint8_t v = RD(ea); op_sbc(v); }
         break; }
     case 0xFA: { /* NOP imp */
         PC = (uint16_t)(pc0 + 1);
@@ -974,27 +974,27 @@ void interp_step(void)
     case 0xFB: { /* ISB absy */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + Y); CYC(7); uint8_t v = RD(ea); v++; op_sbc(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, Y); CYC(7); uint8_t v = RD(ea); v++; op_sbc(v); WR(ea, v); }
         break; }
     case 0xFC: { /* NOP absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); (void)v; }
         break; }
     case 0xFD: { /* SBC absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); op_sbc(v); }
+        { uint16_t ea = INDEXED(o, X); CYC(4 + (((o & 0xFF) + X) >> 8)); uint8_t v = RD(ea); op_sbc(v); }
         break; }
     case 0xFE: { /* INC absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); v++; NZ(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); v++; NZ(v); WR(ea, v); }
         break; }
     case 0xFF: { /* ISB absx */
         uint16_t o = (uint16_t)(FETCH((uint16_t)(pc0 + 1)) | (FETCH((uint16_t)(pc0 + 2)) << 8));
         PC = (uint16_t)(pc0 + 3);
-        { uint16_t ea = (uint16_t)(o + X); CYC(7); uint8_t v = RD(ea); v++; op_sbc(v); WR(ea, v); }
+        { uint16_t ea = INDEXED(o, X); CYC(7); uint8_t v = RD(ea); v++; op_sbc(v); WR(ea, v); }
         break; }
     default: /* unsupported opcode: treated as a 1-byte NOP */
         PC = (uint16_t)(pc0 + 1); CYC(2); bad_opcode(opc, pc0); break;

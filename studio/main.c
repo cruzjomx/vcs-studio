@@ -39,6 +39,8 @@ static int nsources;
 static char build_log[16384];
 static char new_name[64];
 static int show_log, show_about, show_settings, show_export, have_project;
+void start_go(int p);
+static int page;                               /* of the start screen: START_ */
 SDL_Texture *player_texture(void);
 int code_open(const char *rel, int line);
 int code_is_open(void);
@@ -396,11 +398,13 @@ static void play_window(void)
 
 static void project_window(void)
 {
-    static const char *kinds[] = { "Sprites", "Playfields", "Sound effects", "Songs", "AtariVox phrases", "Logos", "Scenes" };
+    static const char *kinds[] = { "Sprites", "Playfields", "Sound effects", "Songs", "AtariVox phrases", "Logos", "Scenes", "Texts" };
+    int classic = project_classic(&project);
     if (!mu_begin_window_ex(ui, "Project", mu_rect(10, 10, 270, 780), MU_OPT_NOCLOSE)) return;
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     char title[160];
-    snprintf(title, sizeof title, "%.64s  (%s, %d lines%s)", project.name, project.standard, project.lines, project.avox ? ", AtariVox" : "");
+    if (classic) snprintf(title, sizeof title, "%.64s  (%s, %dK%s)", project.name, project.standard, classic, project.superchip ? " + Superchip" : "");
+    else snprintf(title, sizeof title, "%.64s  (%s, %d lines%s)", project.name, project.standard, project.lines, project.avox ? ", AtariVox" : "");
     mu_label(ui, title);
     mu_layout_row(ui, 3, (int[]){ 78, 78, 78 }, 0);
     if (mu_button(ui, "Build")) { save_all(); run_a26("build"); }
@@ -412,7 +416,8 @@ static void project_window(void)
         player_open(rom);
     }
     if (mu_button(ui, "Check")) { save_all(); run_a26("check"); show_log = 1; }
-    if (mu_button(ui, "Profile")) { save_all(); run_a26("profile"); show_log = 1; }
+    if (classic) { if (mu_button(ui, "SD card")) { save_all(); run_a26("flash"); show_log = 1; } }
+    else if (mu_button(ui, "Profile")) { save_all(); run_a26("profile"); show_log = 1; }
     if (mu_button(ui, "Stella")) { save_all(); run_a26("build"); char c[1400]; snprintf(c, sizeof c, "cd '%s' && a26 run > /dev/null 2>&1 &", project_dir); if (system(c) == -1) set_status("cannot start a26"); }
     if (mu_button(ui, "Log")) show_log = !show_log;
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
@@ -422,12 +427,24 @@ static void project_window(void)
     mu_layout_row(ui, 2, (int[]){ 118, 118 }, 0);
     if (mu_button(ui, "Undo")) undo_go(1);
     if (mu_button(ui, "Redo")) undo_go(0);
-    if (mu_button(ui, "Guide")) open_docs("guide");
-    if (mu_button(ui, "Video")) open_docs("video");
+    if (mu_button(ui, "Guide")) open_docs(classic ? "classic" : "guide");
+    if (classic) { if (mu_button(ui, "Functions")) open_docs("classic-reference"); }
+    else if (mu_button(ui, "Video")) open_docs("video");
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    if (mu_button(ui, "Start menu")) {
+        save_all();
+        code_close();
+        snd_stop();
+        player_close();
+        have_project = 0;
+        show_log = show_settings = show_export = 0;
+        current = -1;
+        start_go(START_MENU);
+    }
 
     /* scenes first; kinds without assets are left out */
     for (int o = 0; o < A_SOURCE; o++) {
-        int k = o == 0 ? A_SCENE : o - 1, any = 0;
+        int k = o == 0 ? A_SCENE : o <= A_SCENE ? o - 1 : o, any = 0;
         for (int i = 0; i < nassets; i++) any |= assets[i].kind == k;
         if (!any) continue;
         if (mu_header_ex(ui, kinds[k], MU_OPT_EXPANDED)) {
@@ -473,9 +490,9 @@ static void project_window(void)
         mu_layout_row(ui, 1, (int[]){ -1 }, 0);
         mu_textbox(ui, new_name, sizeof new_name);
         mu_layout_row(ui, 3, (int[]){ 78, 78, 78 }, 0);
-        static const char *btn[] = { "Sprite", "Playfield", "SFX", "Song", "Phrase", "Logo", "Scene" };
+        static const char *btn[] = { "Sprite", "Playfield", "SFX", "Song", "Phrase", "Logo", "Scene", "Text" };
         for (int k = 0; k < A_SOURCE; k++)
-            if (mu_button(ui, btn[k]) && new_name[0] && nassets < 128) {
+            if ((classic ? k != A_LOGO && k != A_SCENE : k != A_TEXT) && mu_button(ui, btn[k]) && new_name[0] && nassets < 128) {
                 asset_new(&assets[nassets], k, new_name);
                 current = nassets++;
                 new_name[0] = 0;
@@ -499,7 +516,7 @@ static void editor_window(void)
     }
     asset *a = &assets[current];
     char title[128];
-    static const char *kn[] = { "Sprite", "Playfield", "Sound effect", "Song", "Phrase", "Logo", "Scene" };
+    static const char *kn[] = { "Sprite", "Playfield", "Sound effect", "Song", "Phrase", "Logo", "Scene", "Text" };
     snprintf(title, sizeof title, "%s: %s", kn[a->kind], a->name);
     if (!mu_begin_window_ex(ui, "Editor", mu_rect(290, 10, 980, 780), MU_OPT_NOCLOSE)) return;
     mu_layout_row(ui, 3, (int[]){ -180, 80, 90 }, 0);
@@ -514,6 +531,7 @@ static void editor_window(void)
     case A_PHRASE: edit_phrase(a); break;
     case A_LOGO: edit_logo(a); break;
     case A_SCENE: edit_scene(a); break;
+    case A_TEXT: edit_text(a); break;
     }
     mu_end_window(ui);
 }
@@ -577,6 +595,33 @@ static int settings_num(const char *label, int *v, int lo, int hi)
     return res & MU_RES_CHANGE;
 }
 
+/* Classic: the cartridge, the TV and the AtariVox */
+static void classic_settings(a26_project *e)
+{
+    static const char *const stds[] = { "NTSC", "PAL", NULL }, *const carts[] = { "4k", "8k", "16k", "32k", NULL };
+    static const char *const about[] = { "4K, one bank", "8K, F8: bank0 and bank1", "16K, F6: bank0 to bank3", "32K, F4: bank0 to bank7" };
+    int kb = project_classic(e);
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    mu_label(ui, "Cartridge");
+    mu_layout_row(ui, 2, (int[]){ 240, 240 }, 0);
+    if (cycle_str("Size", e->cart, sizeof e->cart, carts)) { kb = project_classic(e); if (kb == 4) e->superchip = 0; }
+    mu_label(ui, about[kb == 4 ? 0 : kb == 8 ? 1 : kb == 16 ? 2 : 3]);
+    if (kb > 4) mu_checkbox(ui, "Superchip (128 bytes of RAM)", &e->superchip); else mu_label(ui, "No Superchip in 4K");
+    mu_label(ui, e->superchip ? "superchip before a variable" : "");
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    mu_label(ui, "The game starts in bank0. The last bank has the kernel, drawings and sounds.");
+    mu_label(ui, "Video");
+    mu_layout_row(ui, 2, (int[]){ 240, 240 }, 0);
+    cycle_str("TV standard", e->standard, sizeof e->standard, stds);
+    mu_label(ui, strcmp(e->standard, "PAL") ? "262 lines, 60 Hz (America, Japan)" : "312 lines, 50 Hz (Europe)");
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    mu_label(ui, "Right port");
+    mu_layout_row(ui, 2, (int[]){ 240, 240 }, 0);
+    mu_checkbox(ui, "AtariVox / SaveKey", &e->avox);
+    mu_label(ui, "avox_say(), best_save()");
+    settings_num("First EEPROM byte", &e->save_base, 0, 0x7FFC);
+}
+
 static void settings_window(void)
 {
     static a26_project edit;
@@ -587,6 +632,8 @@ static void settings_window(void)
     if (!loaded) { edit = project; loaded = 1; }
     if (!popup("Project settings", mu_rect(380, 90, 520, 560))) return;
     if (!mu_get_current_container(ui)->open) { show_settings = 0; mu_end_window(ui); return; }
+    if (project_classic(&edit)) classic_settings(&edit);
+    else {
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "Video");
     mu_layout_row(ui, 2, (int[]){ 240, 240 }, 0);
@@ -624,6 +671,7 @@ static void settings_window(void)
     }
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "Missiles and line colors are turned off with the asymmetric playfield.");
+    }
     mu_layout_row(ui, 2, (int[]){ 240, 240 }, 0);
     if (mu_button(ui, "Save")) {
         char path[1200];
@@ -676,7 +724,34 @@ void studio_open_project(const char *dir)
     }
 }
 
-static int start_tab = -1;                     /* --select make|examples|open */
+void start_go(int p) { page = p; status_line[0] = 0; }
+void studio_docs(const char *what) { open_docs(what); }
+
+void studio_templates(char *path, size_t n)
+{
+    const char *e = getenv("A26_TEMPLATES");
+    if (e) snprintf(path, n, "%s", e); else snprintf(path, n, "%s/../templates", sdk_root());
+}
+
+void studio_recent(int max)
+{
+    const char *home = getenv("HOME");
+    char rp[1100];
+    snprintf(rp, sizeof rp, "%s/.config/vcs-studio/recent", home ? home : ".");
+    char *rec = file_read(rp, NULL);
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    int n = 0;
+    for (char *l = rec ? strtok(rec, "\n") : NULL; l && n < max; l = strtok(NULL, "\n")) {
+        char lbl[600], toml[1100];
+        snprintf(toml, sizeof toml, "%s/project.toml", l);
+        if (!file_exists(toml)) continue;                   /* the folder is gone */
+        n++;
+        snprintf(lbl, sizeof lbl, "recent: %s", l);
+        if (mu_button_ex(ui, lbl, 0, 0)) { char d[512]; snprintf(d, sizeof d, "%s", l); free(rec); studio_open_project(d); return; }
+    }
+    free(rec);
+}
+
 static void welcome_window(void)
 {
     static const struct { const char *name, *desc; } tpl[] = {
@@ -690,19 +765,20 @@ static void welcome_window(void)
         { "blank", "An empty game: a sprite you can move" },
     };
     static const char *const tabs[] = { "Make a game with clicks", "Start from an example", "Open a game" };
-    static int sel, tab;
+    static int sel;
+    int tab = page == START_EXAMPLES ? 1 : page == START_OPEN ? 2 : 0;
     static char name[64] = "mygame", folder[512], open_dir[512];
     static int pal;
     if (!folder[0]) { const char *h = getenv("HOME"); snprintf(folder, sizeof folder, "%s/a26-games", h ? h : "."); }
     if (!mu_begin_window_ex(ui, "Welcome to VCS Studio", mu_rect(20, 14, 1240, 772), MU_OPT_NOCLOSE)) return;
     mu_layout_row(ui, 1, (int[]){ -1 }, 0);
     mu_label(ui, "Make a game for the Atari 2600: with a few clicks, from an example, or in C.");
-    if (start_tab >= 0) { tab = start_tab; start_tab = -1; }
-    mu_layout_row(ui, 5, (int[]){ 230, 230, 230, 230, 230 }, 28);
+    mu_layout_row(ui, 6, (int[]){ 150, 215, 215, 215, 180, 180 }, 28);
+    if (mu_button(ui, "< Start menu")) start_go(START_MENU);
     for (int i = 0; i < 3; i++) {
         char lbl[48];
         snprintf(lbl, sizeof lbl, i == tab ? "[ %s ]" : "%s", tabs[i]);
-        if (mu_button(ui, lbl)) tab = i;
+        if (mu_button(ui, lbl)) start_go(START_CDFJ + i);
     }
     if (mu_button(ui, "Read the guide")) open_docs("guide");
     if (mu_button(ui, "Watch the video")) open_docs("video");
@@ -749,20 +825,30 @@ static void welcome_window(void)
         mu_layout_row(ui, 2, (int[]){ -110, 100 }, 0);
         mu_textbox(ui, open_dir, sizeof open_dir);
         if (mu_button(ui, "Open")) studio_open_project(open_dir);
-        const char *home = getenv("HOME");
-        char rp[1100];
-        snprintf(rp, sizeof rp, "%s/.config/vcs-studio/recent", home ? home : ".");
-        char *rec = file_read(rp, NULL);
-        mu_layout_row(ui, 1, (int[]){ -1 }, 0);
-        int n = 0;
-        for (char *l = rec ? strtok(rec, "\n") : NULL; l && n < 8; l = strtok(NULL, "\n"), n++) {
-            char lbl[600];
-            snprintf(lbl, sizeof lbl, "recent: %s", l);
-            if (mu_button_ex(ui, lbl, 0, 0)) { char d[512]; snprintf(d, sizeof d, "%s", l); free(rec); rec = NULL; studio_open_project(d); break; }
-        }
-        free(rec);
+        studio_recent(8);
+        mu_label(ui, status_line);
     }
     mu_end_window(ui);
+}
+
+static void classic_window(void)
+{
+    if (!mu_begin_window_ex(ui, "VCS Studio Classic", mu_rect(20, 14, 1240, 772), MU_OPT_NOCLOSE)) return;
+    mu_layout_row(ui, 5, (int[]){ 150, 180, 180, 180, -1 }, 28);
+    if (mu_button(ui, "< Start menu")) start_go(START_MENU);
+    if (mu_button(ui, "Open a game")) start_go(START_OPEN);
+    if (mu_button(ui, "Read the guide")) open_docs("classic");
+    if (mu_button(ui, "All the functions")) open_docs("classic-reference");
+    mu_label(ui, "");
+    classic_page();
+    mu_end_window(ui);
+}
+
+static void start_window(void)
+{
+    if (page == START_MENU) start_menu();
+    else if (page == START_CLASSIC) classic_window();
+    else welcome_window();
 }
 
 static void about_window(void)
@@ -772,7 +858,7 @@ static void about_window(void)
         if (!mu_get_current_container(ui)->open) { show_about = 0; mu_end_window(ui); return; }
         mu_layout_row(ui, 1, (int[]){ -1 }, 0);
         mu_label(ui, "VCS Studio " A26_VERSION);
-        mu_label(ui, "Atari 2600 development in C with CDFJ and AtariVox");
+        mu_label(ui, "Atari 2600 development in C: 4K to 32K, CDFJ and AtariVox");
         mu_label(ui, A26_COPYRIGHT);
         mu_label(ui, "cc2600 by Bruno Steux, CDFJ fork by cruzjomx");
         mu_label(ui, "CDFJ driver by Darrell Spice Jr, Chris Walton, Fred Quimby");
@@ -812,6 +898,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
             printf("usage: vcs-studio [project folder] [options]\n"
                    "  --select name         opens on that asset, on src/file.c, or on \"settings\"\n"
+                   "                        without a project: menu, classic, make, examples or open\n"
                    "  --play game.bin       plays a ROM\n"
                    "  --debug               with the debug panel of the player open\n"
                    "  --screenshot f.bmp    draws the window to a file and leaves\n"
@@ -857,7 +944,8 @@ int main(int argc, char **argv)
     for (int i = 0; select && i < nassets; i++) if (!strcmp(assets[i].name, select)) current = i;
     if (select && !strncmp(select, "src/", 4) && !code_open(select, 0)) current = -1;
     if (select && !strcmp(select, "settings")) show_settings = 1;
-    if (select && !have_project) start_tab = !strcmp(select, "examples") ? 1 : !strcmp(select, "open") ? 2 : 0;
+    if (select && !have_project) page = !strcmp(select, "examples") ? START_EXAMPLES : !strcmp(select, "open") ? START_OPEN :
+                                        !strcmp(select, "classic") ? START_CLASSIC : !strcmp(select, "make") ? START_CDFJ : START_MENU;
 
     for (int running = 1; running; frame_no++) {
         SDL_Event e;
@@ -891,7 +979,7 @@ int main(int argc, char **argv)
             }
         }
         mu_begin(ui);
-        if (!play && !have_project) welcome_window();
+        if (!play && !have_project) start_window();
         else if (!play) { project_window(); editor_window(); log_window(); settings_window(); export_window(); library_window(); about_window(); undo_track(); }
         player_panel();
         if (play && !player_running()) running = 0;

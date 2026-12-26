@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "studio.h"
+#include "classic.h"
 #include "assets.h"
 #include "speech.h"
 #include "import.h"
@@ -260,8 +261,133 @@ static void pf_set(asset *a, int x, int y, int v)
     if (v) a->pf[y] |= m; else a->pf[y] &= ~m;
 }
 
+/* Any number of rows to the 22 of a Classic screen, the way a26 build does it */
+static void fit_rows(asset *a)
+{
+    uint64_t old[MAX_PF_ROWS];
+    int n = a->rows;
+    if (n == CLASSIC_PF_ROWS || n < 1) return;
+    memcpy(old, a->pf, sizeof old);
+    memset(a->pf, 0, sizeof a->pf);
+    for (int r = 0; r < CLASSIC_PF_ROWS; r++) a->pf[r] = old[r * n / CLASSIC_PF_ROWS];
+    a->rows = CLASSIC_PF_ROWS;
+    a->row_height = CLASSIC_PF_LINES;
+    a->dirty = 1;
+}
+
+/* Classic: 22 rows of 16 columns and their mirror, a color per row, and what
+ * the 16 pixels of each side do. */
+static void edit_playfield_classic(asset *a)
+{
+    if (a->rows != CLASSIC_PF_ROWS) {
+        char lbl[120];
+        snprintf(lbl, sizeof lbl, "This playfield has %d rows; the screen has 22 and the build stretches it.", a->rows);
+        mu_layout_row(ui, 2, (int[]){ 560, 160 }, 0);
+        mu_label(ui, lbl);
+        if (mu_button(ui, "Make it 22 rows")) fit_rows(a);
+    }
+    mu_layout_row(ui, 7, (int[]){ 60, 100, 60, 60, 60, 200, -1 }, 0);
+    mu_label(ui, "Margins");
+    if (mu_button(ui, pf_margins[a->margin])) { a->margin = (a->margin + 1) % 3; a->dirty = 1; }
+    if (mu_button(ui, "Up")) { memmove(a->pf, a->pf + 1, (size_t)(a->rows - 1) * sizeof a->pf[0]); a->pf[a->rows - 1] = 0; a->dirty = 1; }
+    if (mu_button(ui, "Down")) { memmove(a->pf + 1, a->pf, (size_t)(a->rows - 1) * sizeof a->pf[0]); a->pf[0] = 0; a->dirty = 1; }
+    if (mu_button(ui, "Clear")) { memset(a->pf, 0, sizeof a->pf); a->dirty = 1; }
+    if (mu_button(ui, "All rows like the first")) { for (int r = 1; r < MAX_HEIGHT; r++) a->color[r] = a->color[0]; a->dirty = 1; }
+    static const char *const what[] = { "the sides go on with the first column", "a wall on each side", "nothing on the sides" };
+    mu_label(ui, what[a->margin]);
+    static char png[256];
+    import_row(a, "PNG", png, sizeof png, import_pf_png);
+
+    static int tpl = 1, seed = 1;
+    mu_layout_row(ui, 6, (int[]){ 70, 150, 40, 70, 90, -1 }, 0);
+    mu_label(ui, "Template");
+    char tl[64];
+    snprintf(tl, sizeof tl, "< %s >", pft_get(tpl)->name);
+    if (mu_button(ui, tl)) tpl = (tpl + 1) % pft_count();
+    mu_label(ui, "Seed");
+    num(&seed, 0, 9999, 1);
+    if (mu_button(ui, "Apply")) {
+        int rh, n = pft_make(tpl, 0, (unsigned)seed, a->pf, &rh);
+        for (int y = n; y < MAX_PF_ROWS; y++) a->pf[y] = 0;
+        a->rows = n;
+        a->row_height = rh;
+        fit_rows(a);
+        a->dirty = 1;
+    }
+    mu_label(ui, pft_get(tpl)->desc);
+
+    const int ch = 20, cw = 22;
+    mu_layout_row(ui, 3, (int[]){ 16 * cw + 6, 40, -1 }, a->rows * ch + 4);
+    mu_layout_begin_column(ui);
+    grid(a, 16, a->rows, cw, ch, pf_get, pf_set, a->color);
+    mu_layout_end_column(ui);
+    mu_layout_begin_column(ui);
+    for (int y = 0; y < a->rows && y < MAX_HEIGHT; y++) {
+        mu_layout_row(ui, 1, (int[]){ 30 }, ch - ui->style->spacing);
+        mu_Rect c = mu_layout_next(ui);
+        draw_atari_color(c, a->color[y]);
+        if ((ui->mouse_pressed & MU_MOUSE_LEFT) && ui->mouse_pos.x >= c.x && ui->mouse_pos.x < c.x + c.w &&
+            ui->mouse_pos.y >= c.y && ui->mouse_pos.y < c.y + c.h) {
+            picker_target = &a->color[y];
+            picker_owner = a;
+        }
+    }
+    mu_layout_end_column(ui);
+    mu_layout_begin_column(ui);
+    mu_layout_row(ui, 1, (int[]){ -1 }, a->rows * ch);
+    mu_Rect r = mu_layout_next(ui);
+    int px = r.w / 40 > 12 ? 12 : r.w / 40, h = ch;
+    mu_draw_rect(ui, mu_rect(r.x, r.y, px * 40, a->rows * h), mu_color(0, 0, 0, 255));
+    for (int y = 0; y < a->rows && y < MAX_HEIGHT; y++) {
+        if (a->margin == 1 || (a->margin == 0 && pf_get(a, 0, y))) {
+            draw_atari_color(mu_rect(r.x, r.y + y * h, px * 4, h), a->color[y]);
+            draw_atari_color(mu_rect(r.x + px * 36, r.y + y * h, px * 4, h), a->color[y]);
+        }
+        for (int c = 0; c < 16; c++)
+            if (pf_get(a, c, y)) {
+                draw_atari_color(mu_rect(r.x + (4 + c) * px, r.y + y * h, px, h), a->color[y]);
+                draw_atari_color(mu_rect(r.x + (35 - c) * px, r.y + y * h, px, h), a->color[y]);
+            }
+    }
+    mu_layout_end_column(ui);
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    char use[200], up[64];
+    size_t k = 0;
+    for (const char *q = a->name; *q && k + 1 < sizeof up; q++) up[k++] = (char)(*q >= 'a' && *q <= 'z' ? *q - 32 : (*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9') ? *q : '_');
+    up[k] = 0;
+    snprintf(use, sizeof use, "In the code: pf_load(PF_%s). Column c is at x = 16 + 4c, row r at y = 4r. Click a color to change it.", up);
+    mu_label(ui, use);
+    color_picker("Row color", NULL);
+}
+
+/* ---- text: six letters in the place of the score (Classic) ------------------ */
+void edit_text(asset *a)
+{
+    mu_layout_row(ui, 3, (int[]){ 60, 160, -1 }, 0);
+    mu_label(ui, "Text");
+    if (mu_textbox(ui, a->text, 7) & MU_RES_CHANGE) {
+        for (char *q = a->text; *q; q++) if (*q >= 'a' && *q <= 'z') *q = (char)(*q - 32);
+        a->dirty = 1;
+    }
+    mu_label(ui, "up to six: A-Z 0-9 ! ? - . :");
+    mu_layout_row(ui, 1, (int[]){ 48 * 12 + 24 }, 7 * 12 + 24);
+    mu_Rect r = mu_layout_next(ui);
+    mu_draw_rect(ui, r, mu_color(0, 0, 0, 255));
+    int n = (int)strlen(a->text), bad = 0;
+    for (int i = 0; i < n && i < 6; i++) {
+        const unsigned char *g = classic_letter(a->text[i]);
+        int col = (6 - n) / 2 + i;
+        if (!g) { bad = 1; continue; }
+        for (int y = 0; y < 7; y++) for (int x = 0; x < 8; x++)
+            if (g[y] & (0x80 >> x)) mu_draw_rect(ui, mu_rect(r.x + 12 + (col * 8 + x) * 12, r.y + 12 + y * 12, 12, 12), mu_color(236, 236, 236, 255));
+    }
+    mu_layout_row(ui, 1, (int[]){ -1 }, 0);
+    mu_label(ui, bad ? "One of the letters is not in the font." : "It takes the place of the score: text_show(TEXT_NAME), and text_hide() to see the score again.");
+}
+
 void edit_playfield(asset *a)
 {
+    if (project_classic(&project) && a->pf_w == 16) { edit_playfield_classic(a); return; }
     static int reflect = 1;
     int wide = a->pf_w == 40;
     mu_layout_row(ui, 9, (int[]){ 50, 90, 80, 90, 80, 115, 60, 60, 60 }, 0);

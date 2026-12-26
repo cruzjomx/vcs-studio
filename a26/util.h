@@ -47,12 +47,17 @@ typedef struct {
     int paddles;               /* 1 or 2 when controllers = paddles */
     char driver[16];           /* original or open (CDFJ driver) */
     char driver_file[512];     /* explicit driver image, overrides driver */
+    char cart[8];              /* cdfj, or a plain cartridge: 4k 8k 16k 32k */
+    int superchip;             /* 128 more bytes of RAM, 8k or more */
 } a26_project;
 
 int project_load(const char *path, a26_project *p, char *err, size_t errlen);
 void project_defaults(a26_project *p, const char *name);
 void project_set_pal(a26_project *p, int scenes);
 int project_save(const char *path, const a26_project *p);
+/* Size in KB of a cartridge without an ARM (4, 8, 16, 32); 0 for CDFJ. */
+int cart_kb(const char *type);
+#define project_classic(p) cart_kb((p)->cart)
 
 /* ---- files and processes ---- */
 char *file_read(const char *path, size_t *len);
@@ -69,7 +74,7 @@ int docs_open(const char *what, char *path, size_t n);
  /* $CC2600_HEADERS or the install prefix */
 int write_png(const char *path, const unsigned char *rgb, int w, int h);
 
-#define A26_VERSION "2.3.1"
+#define A26_VERSION "3.0.0"
 #define A26_COPYRIGHT "(c) 2026 JCV Games"
 
 #endif

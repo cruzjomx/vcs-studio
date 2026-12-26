@@ -19,7 +19,7 @@
 #define MAX_EVENTS  256
 #define MAX_CODES   256
 
-enum { A_SPRITE, A_PLAYFIELD, A_SFX, A_SONG, A_PHRASE, A_LOGO, A_SCENE, A_SOURCE, A_KINDS };
+enum { A_SPRITE, A_PLAYFIELD, A_SFX, A_SONG, A_PHRASE, A_LOGO, A_SCENE, A_TEXT, A_SOURCE, A_KINDS };
 
 typedef struct { uint8_t note, frames; } event;
 
@@ -71,6 +71,7 @@ typedef struct {
     /* playfield (16 or 40 columns) and logo (48 columns, colors in color[]) */
     int rows, row_height, pf_w;
     uint64_t pf[MAX_PF_ROWS];
+    int margin;                /* Classic playfields: PF_MARGINS */
     /* sfx */
     int nsfx;
     uint8_t sfx[MAX_SFX][3];
@@ -109,7 +110,20 @@ void studio_open_project(const char *dir);
 void studio_select(const char *asset_name);
 void studio_load_preview(const char *dir);        /* assets of dir, without opening it */
 
+/* the pages of the start screen */
+enum { START_MENU, START_CDFJ, START_EXAMPLES, START_OPEN, START_CLASSIC };
+void start_go(int page);
+void studio_docs(const char *page);
+void studio_recent(int max);                      /* buttons with the last games */
+void studio_templates(char *path, size_t n);
+
+/* classic_ui.c */
+void start_menu(void);
+void classic_page(void);
+
 /* maker_ui.c */
+int choice(const char *const *names, int n, int w, int *sel);
+int sprite_choice(const char *label, int groups, char *name, size_t n);
 void maker_page(void);
 void library_open(asset *a);                      /* sprite: replace it; scene: add an actor */
 void library_window(void);
@@ -127,6 +141,8 @@ void edit_sfx(asset *a);
 void edit_song(asset *a);
 void edit_phrase(asset *a);
 void edit_logo(asset *a);
+void edit_text(asset *a);
+extern const char *const pf_margins[];             /* extend, wall, empty */
 void edit_scene(asset *a);
 void scene_draw(const scene_def *sc, mu_Rect r);  /* 480 x 2 * lines */
 void scene_add_from_library(asset *a, const char *sprite, int group);

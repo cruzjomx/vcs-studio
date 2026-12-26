@@ -35,11 +35,16 @@ static int nwatches;
 static uint8_t in_swcha = 0xFF, in_swchb = 0x0B;
 static int in_fire;
 
-static int load_syms(void)
+static int load_syms(const char *rom)
 {
     char line[256], name[128];
     unsigned a;
-    FILE *f = fopen("build/cart.sym", "r");
+    char path[300];
+    /* Classic: the symbols are beside the cartridge */
+    snprintf(path, sizeof path, "%s", rom);
+    if (strrchr(path, '.')) strcpy(strrchr(path, '.'), ".sym");
+    FILE *f = fopen(path, "r");
+    if (!f) f = fopen("build/cart.sym", "r");
     if (f) {
         while (fgets(line, sizeof line, f))
             if (sscanf(line, "%127s %x", name, &a) == 2 && name[0] != '-' && isalpha((unsigned char)name[0])) {
@@ -266,7 +271,7 @@ int debug_session(const char *rom_path)
     unsigned char *rom = (unsigned char *)file_read(rom_path, &n);
     if (!rom || a26emu_load(rom, n)) { fprintf(stderr, "a26: cannot load %s\n", rom_path); free(rom); return 1; }
     free(rom);
-    load_syms();
+    load_syms(rom_path);
     printf("VCS Studio debugger - %s, %d symbols. Type h for help.\n", rom_path, nsyms);
     show_cpu();
     for (;;) {
