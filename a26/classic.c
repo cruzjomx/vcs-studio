@@ -26,6 +26,8 @@ typedef struct { char name[64], label[72]; int n; } item;   /* one drawing, one 
 typedef struct { item it[MAX_ITEMS]; int n; } items;
 
 typedef struct {
+    int lanes, wide;            /* which of the three kernels */
+    int nothing;                /* the empty drawing of the lanes */
     FILE *d;                    /* build/classic_data.asm */
     FILE *h;                    /* build/assets.h */
     items spr, pf, sfx, song, phrase, text;
@@ -100,6 +102,7 @@ static int sprite(ctx *c, const jval *a, const char *id, const char *ID)
         snprintf(label, sizeof label, "%.60s_%d", id, f);
         snprintf(gfx, sizeof gfx, "cl_g_%s", label);
         bytes(c->d, gfx, g, h);
+        if (c->lanes && h < CLASSIC_LANE_ROWS) fprintf(c->d, "\tds %d,0\n", CLASSIC_LANE_ROWS - h);
         /* one table of colors for all the frames, unless they differ */
         if (f == 0 || (colors && colors->type == J_ARR && colors->n > f && colors->kids[0].type == J_ARR)) {
             snprintf(gfx, sizeof gfx, "cl_c_%s", label);
@@ -114,11 +117,19 @@ static int sprite(ctx *c, const jval *a, const char *id, const char *ID)
 }
 
 /* ---- playfields: 16 columns, mirrored; any number of rows fills the screen */
+static uint8_t mirror8(uint8_t b)
+{
+    uint8_t m = 0;
+    for (int i = 0; i < 8; i++) if (b & (1 << i)) m |= (uint8_t)(0x80 >> i);
+    return m;
+}
+
 static int playfield(ctx *c, const jval *a, const char *id, const char *ID)
 {
     const jval *rows = json_get(a, "rows"), *colors = json_get(a, "row_colors");
-    int solid = json_int(a, "color", 0x1C), n;
-    uint8_t p[CLASSIC_PF_ROWS * 2], k[CLASSIC_PF_ROWS];
+    int solid = json_int(a, "color", 0x1C), width = json_int(a, "width", 16), n;
+    int parts = c->wide ? 4 : 2;
+    uint8_t p[CLASSIC_PF_ROWS * 4], k[CLASSIC_PF_ROWS];
     char label[80];
     /* what the 16 pixels of each side do: go on with the first column, a wall
      * or nothing */
@@ -126,21 +137,23 @@ static int playfield(ctx *c, const jval *a, const char *id, const char *ID)
     if (strcmp(margin, "extend") && strcmp(margin, "wall") && strcmp(margin, "empty"))
         return bad(c, "playfield %s: \"margin\" is extend, wall or empty, not %s", id, margin);
     if (!rows || rows->type != J_ARR || !rows->n) return bad(c, "playfield %s: missing \"rows\"%s", id, "");
-    if (json_int(a, "width", 16) == 40)
-        return bad(c, "playfield %s has 40 columns: Classic cartridges draw 16, mirrored%s", id, "");
+    if (width != 16 && width != 32)
+        return bad(c, "playfield %s: \"width\" is 16, and the right half is the mirror, or 32%s", id, "");
     for (int r = 0; r < CLASSIC_PF_ROWS; r++) {
         int src = r * rows->n / CLASSIC_PF_ROWS, to = CLASSIC_PF_ROWS - 1 - r;
         const char *s = rows->kids[src].str ? rows->kids[src].str : "";
-        uint8_t b = bits8(s, 8), m = 0;
-        for (int i = 0; i < 8; i++) if (b & (1 << i)) m |= (uint8_t)(0x80 >> i);
-        p[to] = bits8(s, 0);
-        p[CLASSIC_PF_ROWS + to] = m;
+        p[to] = bits8(s, 0);                            /* left PF1, left PF2, right PF1, right PF2 */
+        p[CLASSIC_PF_ROWS + to] = mirror8(bits8(s, 8));
+        p[CLASSIC_PF_ROWS * 2 + to] = width == 32 ? mirror8(bits8(s, 24)) : p[to];
+        p[CLASSIC_PF_ROWS * 3 + to] = width == 32 ? bits8(s, 16) : p[CLASSIC_PF_ROWS + to];
         k[to] = (uint8_t)((colors && colors->type == J_ARR && src < colors->n ? json_as_int(&colors->kids[src], solid) : solid) & 0xFE);
         int wall = margin[0] == 'w' || (margin[0] == 'e' && margin[1] == 'x' && (p[to] & 0x80));
         k[to] |= !wall;                                 /* bit 0 of the color: no margin */
     }
+    /* the wide kernel cannot spend the cycle of a page crossing */
+    if (c->wide) fprintf(c->d, "\tIF (. & $FF) = 0 || (. & $FF) > $90\n\tALIGN 256\n\t.byte 0\n\tENDIF\n");
     snprintf(label, sizeof label, "cl_pf_%s", id);
-    bytes(c->d, label, p, CLASSIC_PF_ROWS * 2);
+    bytes(c->d, label, p, CLASSIC_PF_ROWS * parts);
     snprintf(label, sizeof label, "cl_pc_%s", id);
     bytes(c->d, label, k, CLASSIC_PF_ROWS);
     if ((n = add(c, &c->pf, id, id)) < 0) return -1;
@@ -356,6 +369,20 @@ int classic_avox(const char *dir, const a26_project *p)
     return p->avox && (uses(dir, "avox_say") || uses(dir, "best_save") || uses(dir, "best_load"));
 }
 
+/* Is there a playfield of 32 columns? Then the kernel of the wide ones draws. */
+static int has_wide(const char *dir, char *names[], int n)
+{
+    int wide = 0;
+    for (int i = 0; i < n && !wide; i++) {
+        char path[1100], e[256];
+        snprintf(path, sizeof path, "%s/assets/%s", dir, names[i]);
+        jval *a = json_load(path, e, sizeof e);
+        wide = a && !strcmp(json_str(a, "type", ""), "playfield") && json_int(a, "width", 16) == 32;
+        json_free(a);
+    }
+    return wide;
+}
+
 static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 static int list_files(const char *dir, const char *ext, char *names[], int max)
@@ -395,13 +422,18 @@ int classic_assets(const char *dir, const a26_project *p, char *err, size_t errl
     c.h = out(dir, "assets.h");
     if (!c.d || !c.h) { snprintf(err, errlen, "cannot write in build/"); return -1; }
     fprintf(c.h, "/* Generated by a26 - do not edit. %s */\n#ifndef ASSETS_H\n#define ASSETS_H\n#include \"classic.h\"\n\n", A26_COPYRIGHT);
-    fprintf(c.d, "; Generated by a26 - do not edit. %s\n", A26_COPYRIGHT);
+    fprintf(c.d, "; codesize: 500\n; Generated by a26 - do not edit. %s\n", A26_COPYRIGHT);
 
     snprintf(path, sizeof path, "%s/assets", dir);
     nn = list_files(path, ".json", names, 512);
     int sound = uses(dir, "sfx_play") || uses(dir, "sfx_play_on"), music = uses(dir, "music_play");
     int say = p->avox && uses(dir, "avox_say"), save = p->avox && (uses(dir, "best_save") || uses(dir, "best_load"));
     int pfram = uses(dir, "pf_copy"), texts = uses(dir, "text_show");
+    int paddles = uses(dir, "paddle") ? 1 + uses(dir, "paddle(1)") : 0;
+    c.lanes = uses(dir, "lane_draw") || uses(dir, "lane_x") || uses(dir, "lane_id");
+    c.wide = has_wide(dir, names, nn);
+    if (c.lanes && c.wide) rc = bad(&c, "lanes and playfields of 32 columns do not go together: %s%s", "make them 16 columns wide", "");
+    if (c.wide && paddles) rc = bad(&c, "paddles and playfields of 32 columns do not go together: %s%s", "make them 16 columns wide", "");
     /* Two rounds: first the sounds, then what the kernel reads with an index.
      * Those reads must not touch the first pages of the bank, where the
      * Superchip is: a page crossing reads the page before, and reading a write
@@ -434,9 +466,25 @@ int classic_assets(const char *dir, const a26_project *p, char *err, size_t errl
     }
     for (int i = 0; i < nn; i++) free(names[i]);
 
+    if (!rc && c.lanes) {
+        fprintf(c.d, "cl_g_nothing_0\n\tds 10,0\ncl_c_nothing_0 = cl_g_nothing_0\n");
+        add(&c, &c.spr, "nothing", "nothing_0");
+        c.nothing = c.spr.n - 1;
+        c.spr_h[c.spr.n - 1] = CLASSIC_LANE_ROWS;
+        /* x of a player to the turns of the loop that places it, 5 cycles or 15
+         * pixels each, and to the rest, -7 to 8 pixels, for HMP1 */
+        fprintf(c.d, "\tIF (. & $FF) > $60\n\tALIGN 256\n\tENDIF\ncl_postab");
+        for (int x = 0; x < 160; x++) {
+            int turns = x < CLASSIC_LANE_X1 ? 1 : 2 + (x - CLASSIC_LANE_X1) / 15;
+            if (turns > 11) turns = 11;
+            int at = turns == 1 ? 3 : CLASSIC_LANE_X1 + 7 + 15 * (turns - 2);
+            fprintf(c.d, "%s$%02X", x % 16 ? "," : "\n\t.byte ", (at - x < -8 ? 8 : (at - x) & 15) << 4 | turns);
+        }
+        fprintf(c.d, "\n");
+    }
     /* the kernel always draws something */
     if (!rc && !c.spr.n) { fprintf(c.d, "cl_g_none\n\t.byte 0\ncl_c_none\n\t.byte 0\n"); add(&c, &c.spr, "none", "none"); c.spr_h[0] = 1; }
-    if (!rc && !c.pf.n) { fprintf(c.d, "cl_pf_none\n\tds 44,0\ncl_pc_none\n\tds 22,1\n"); add(&c, &c.pf, "none", "none"); }
+    if (!rc && !c.pf.n) { fprintf(c.d, "cl_pf_none\n\tds 88,0\ncl_pc_none\n\tds 22,1\n"); add(&c, &c.pf, "none", "none"); }
     if (!rc && sound && !c.sfx.n) { snprintf(err, errlen, "the game calls sfx_play() and there are no sounds: add one (a26 library add sfx coin)"); rc = -1; }
     if (!rc && music && !c.song.n) { snprintf(err, errlen, "the game calls music_play() and there are no songs: add one (a26 library add song happy)"); rc = -1; }
     if (!rc && texts && !c.text.n) { snprintf(err, errlen, "the game calls text_show() and there are no texts: add one, assets/ready.json: { \"type\": \"text\", \"name\": \"ready\", \"text\": \"READY\" }"); rc = -1; }
@@ -469,6 +517,9 @@ int classic_assets(const char *dir, const a26_project *p, char *err, size_t errl
         /* Timers of the frame. Each wait ends well inside of a line, so a few
          * cycles more or less in the game never change the number of lines. */
         fprintf(c.d, "CL_VBLANK_TIM = %d\nCL_OVERSCAN_TIM = %d\nCL_TOP_TIM = 24\nCL_SCORE_X = 56\n", pal ? 67 : 38, pal ? 64 : 33);
+        if (c.lanes) fprintf(c.d, "CL_LANES = 1\n");
+        if (c.wide) fprintf(c.d, "CL_WIDE = 1\n");
+        if (paddles) fprintf(c.d, "CL_PADDLES = %d\n", paddles);
         if (music) fprintf(c.d, "CL_MUSIC = 1\n");
         if (pfram) fprintf(c.d, "CL_PF_RAM = 1\n");
         if (say) fprintf(c.d, "CL_AVOX = 1\n");
@@ -486,6 +537,9 @@ int classic_assets(const char *dir, const a26_project *p, char *err, size_t errl
     fprintf(f, "#define CART_KB %d\n#define CART_%dK 1\n", kb, kb);
     if (p->superchip) fprintf(f, "#define CL_SUPERCHIP 1\n");
     fprintf(f, "#define %s 1\n", pal ? "TV_PAL" : "TV_NTSC");
+    if (c.lanes) fprintf(f, "#define CL_LANES 1\n#define SPR_NOTHING %d\n", c.nothing);
+    if (c.wide) fprintf(f, "#define CL_WIDE 1\n");
+    if (paddles) fprintf(f, "#define CL_PADDLES %d\n", paddles);
     if (sound) fprintf(f, "#define CL_SFX 1\n");
     if (music) fprintf(f, "#define CL_MUSIC 1\n");
     if (pfram) fprintf(f, "#define CL_PF_RAM 1\n");
@@ -505,8 +559,9 @@ int classic_assets(const char *dir, const a26_project *p, char *err, size_t errl
     if (!uses(dir, "on_init")) fprintf(f, "void on_init() { }\n");
     if (!uses(dir, "on_vblank")) fprintf(f, "void on_vblank() { }\n");
     fprintf(f, "\nvoid main()\n{\n    *CTRLPF = 1;\n    lives = 255;\n    score_color = 0x0E;\n"
-               "    player_hide(0); player_hide(1); missile_hide(0); missile_hide(1); ball_hide();\n%s"
+               "    player_hide(0); player_hide(1); missile_hide(0); missile_hide(1); ball_hide();\n%s%s"
                "    on_init();\n    while (1) {\n        cl_sync_();\n        on_vblank();\n        cl_draw_();\n%s    }\n}\n",
+            c.lanes ? "    for (X = 0; X != LANES; X++) lane_hide(X);\n" : "",
             (music && texts) ? "    song_id = 255;\n    text_id = 255;\n" : music ? "    song_id = 255;\n" : texts ? "    text_id = 255;\n" : "", uses(dir, "on_overscan") ? "        on_overscan();\n" : "");
     fclose(f);
     return 0;
@@ -556,6 +611,12 @@ void classic_explain(const a26_project *p, const char *log)
             free(t);
             free(names[i]);
         }
+    }
+    const char *un = strstr(log, "undefined label \"");
+    if (un) {
+        char what[64] = "";
+        sscanf(un, "undefined label \"%63[^\"]", what);
+        fprintf(stderr, "hint: %s is only used in a function that nobody calls: call it, or delete it\n", what);
     }
     if (strstr(log, "Unknown identifier"))
         fprintf(stderr, "hint: a name has to appear before it is used: functions above the ones that call them, or\n"

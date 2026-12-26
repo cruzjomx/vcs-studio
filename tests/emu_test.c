@@ -8,6 +8,8 @@
  *             and S (SELECT) in keys1
  *   --eep     the EEPROM is read from the file, if it exists, and saved there
  *   --say     the AtariVox must receive n bytes at least
+ *   --rows    file with 22 rows of 32 columns: the Classic playfield must be
+ *             exactly that in every frame
  *   --voice   the audio must change while the cartridge shows a red background
  *
  * (c) 2026 JCV Games
@@ -18,6 +20,19 @@
 #include <string.h>
 #include "a26emu.h"
 
+static char rows[22][40];
+static int nrows;
+
+/* pixels of the wide playfield that are wrong if it begins in line y0 */
+static int rows_wrong(int y0)
+{
+    int n = 0;
+    for (int y = 0; y < nrows * 8; y++)
+        for (int x = 0; x < 128; x++)
+            n += (a26emu_framebuffer()[(y0 + y) * 160 + 16 + x] != 0) != (rows[y / 8][x / 4] == 'X');
+    return n;
+}
+
 int main(int argc, char **argv)
 {
     static unsigned char rom[32768];
@@ -25,7 +40,7 @@ int main(int argc, char **argv)
     int pix[8][3], keys = -1, pad[2] = { 128, 128 };
     const char *ppm = 0, *eep = 0;
     struct { int from, to; const char *k[2]; } in[24];
-    int nin = 0;
+    int nin = 0, top = 0;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--avox")) avox = 1;
         if (!strcmp(argv[i], "--pal")) want = 312;
@@ -36,6 +51,11 @@ int main(int argc, char **argv)
             pix[npix][2] = (int)strtol(argv[i + 3], NULL, 0);
             npix++;
             i += 3;
+        }
+        if (!strcmp(argv[i], "--rows") && i + 1 < argc) {
+            FILE *r = fopen(argv[++i], "r");
+            while (r && nrows < 22 && fscanf(r, "%39s", rows[nrows]) == 1) nrows++;
+            if (r) fclose(r);
         }
         if (!strcmp(argv[i], "--say") && i + 1 < argc) say = atoi(argv[++i]);
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
@@ -80,6 +100,8 @@ int main(int argc, char **argv)
         }
         int l = a26emu_frame();
         if (i > 1 && l != want) { printf("frame %d: %d lines\n", i, l); bad++; }
+        if (nrows && i == 5) for (top = 40; top < 110 && rows_wrong(top); top++) ;
+        if (nrows && i >= 5 && rows_wrong(top)) { if (!bad++) printf("frame %d: playfield, %d pixels wrong\n", i, rows_wrong(top)); }
         ns += a26emu_speech(speech + ns, (int)sizeof speech - ns);
         static short au[4096];
         int na = a26emu_audio(au, 4096), changes = 0;

@@ -55,6 +55,29 @@ for v in "4k false NTSC" "8k true NTSC" "8k false PAL" "32k true NTSC"; do
 done
 echo "classic: worst case of the kernel: ok"
 
+# the other two kernels, also with the data in different places: seven lanes,
+# and the playfield of 32 columns, whose pixels are compared one by one
+awk 'BEGIN { srand(5); for (r = 0; r < 22; r++) { s = ""; for (i = 0; i < 32; i++) s = s (r == 0 || rand() < .4 ? "X" : "."); print s } }' > rows.txt
+awk 'BEGIN { print "{ \"type\": \"playfield\", \"name\": \"level\", \"width\": 32, \"margin\": \"empty\", \"color\": \"0x86\", \"rows\": [" }
+     { printf "%s\"%s\"\n", (NR > 1 ? "," : ""), $0 } END { print "] }" }' rows.txt > wide.json
+for v in "4k false NTSC lanes" "8k true PAL lanes" "4k false NTSC wide" "8k true NTSC wide" "32k false PAL wide"; do
+    set -- $v
+    rm -rf s/src/* s/build
+    printf '[project]\nname = "stress"\n[video]\nstandard = "%s"\n[cartridge]\ntype = "%s"\nsuperchip = %s\n' "$3" "$1" "$2" > s/project.toml
+    [ "$3" = PAL ] && P=--pal || P=
+    if [ $4 = wide ]; then cp wide.json s/assets/level.json; P="$P --rows rows.txt"; else cp g/assets/level.json s/assets/; fi
+    cp "$ROOT/tests/classic/$4.c" s/src/
+    [ "$4$2" = widefalse ] && sed -i '/pf_copy/d' s/src/wide.c
+    [ "$4$1" = lanes8k ] && sed -i '/^#ifdef/,/^#endif/d' s/src/lanes.c       # one with paddles, one without
+    sed -i 's/^    lives = 3;/    lives = 3; sfx_play(SFX_A);/;s/^    pf_mode(/    sfx_play(SFX_A); pf_mode(/' s/src/$4.c
+    for pad in 1 9 17 25 33 41 49 57 65 73 81; do
+        awk -v n=$pad 'BEGIN { printf "{ \"type\": \"sfx\", \"name\": \"a\", \"frames\": [[1,1,1]"; for (i = 1; i < n; i++) printf ",[1,1,1]"; print "] }" }' > s/assets/a.json
+        (cd s && "$A26" build > ../make.log 2>&1) || { cat make.log; fails "$v $pad"; }
+        "$TMP/emu_test" s/build/stress.bin --frames 600 $P > test.log || { head -5 test.log; fails "$v, data moved $pad"; }
+    done
+done
+echo "classic: lanes and wide playfield: ok"
+
 # banks and Superchip; the best score, in the EEPROM and back
 for cart in 16k 32k; do
     rm -rf b

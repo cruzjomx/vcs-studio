@@ -335,7 +335,11 @@ uint8_t tia_read(uint16_t a)
 
 void tia_write(uint16_t a, uint8_t v)
 {
-    sync_to(cycles * 3 + write_delay[a & 0x3F]);
+    /* The TIA reads the playfield every four pixels: a new value shows from the
+     * next group on. Asymmetric playfields depend on it. */
+    int late = 0;
+    if ((a & 0x3F) >= 0x0D && (a & 0x3F) <= 0x0F) late = (int)(-(cycles * 3 + write_delay[a & 0x3F]) & 3);
+    sync_to(cycles * 3 + write_delay[a & 0x3F] + (unsigned)late);
     { static const uint64_t rel = (1ull<<0x04)|(1ull<<0x05)|(1ull<<0x0A)|(1ull<<0x0B)|(1ull<<0x0C)|(1ull<<0x0D)|(1ull<<0x0E)|(1ull<<0x0F)
         |(1ull<<0x10)|(1ull<<0x11)|(1ull<<0x12)|(1ull<<0x13)|(1ull<<0x14)|(1ull<<0x1B)|(1ull<<0x1C)|(1ull<<0x1D)|(1ull<<0x1E)|(1ull<<0x1F)
         |(1ull<<0x25)|(1ull<<0x26)|(1ull<<0x27)|(1ull<<0x28)|(1ull<<0x29)|(1ull<<0x2A);

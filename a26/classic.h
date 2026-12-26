@@ -11,6 +11,8 @@
 #define CLASSIC_PF_ROWS 22       /* playfield rows on the screen */
 #define CLASSIC_PF_LINES 8       /* TV lines per row */
 #define CLASSIC_ROWS 88          /* rows of the arena, two TV lines each */
+#define CLASSIC_LANE_ROWS 10     /* rows of a drawing in a lane */
+#define CLASSIC_LANE_X1 8        /* first x that takes two turns in cl_postab */
 
 /* Writes build/assets.h, classic_config.h, classic_data.asm and main.c. */
 int classic_assets(const char *dir, const a26_project *p, char *err, size_t errlen);

@@ -31,7 +31,11 @@
 
 /* ---- variables of the SDK, 71 bytes with music. Read them, write the ones
  *      described below; cl_ names are internal. */
+#ifdef CL_WIDE
+unsigned char cl_t[30];
+#else
 unsigned char cl_t[27];
+#endif
 unsigned char obj_x[5], obj_y[5], obj_h[3];     /* P0 P1 M0 M1 ball */
 unsigned char obj_size[2], obj_flip[2], sprite_id[2], obj_color[2];
 unsigned char pf_id;
@@ -42,7 +46,17 @@ unsigned char cl_sp[4];
 unsigned char song_id, cl_mt[2], cl_mn[2], cl_mp[4];
 #endif
 #ifdef CL_PF_RAM
+#ifdef CL_WIDE
+superchip unsigned char pf_ram[89];           /* one unused byte, then the 88 of a wide playfield */
+#else
 superchip unsigned char pf_ram[45];           /* one unused byte, then the 44 of a playfield */
+#endif
+#endif
+#ifdef CL_LANES
+unsigned char lane_x[7], lane_id[7], lane_size[7];
+#endif
+#ifdef CL_PADDLES
+unsigned char pad_y[CL_PADDLES], paddle_pos[CL_PADDLES];
 #endif
 #ifdef CL_TEXT
 unsigned char text_id;
@@ -95,9 +109,42 @@ void on_overscan();
 #define missile_hide(m) obj_y[2 + m] = HIDE  /**< Takes missile m out of the screen. */
 /** Color of missile m on the lines without its player. */
 #define missile_color(m, c) obj_color[m] = c
+/** Color of player p, when there is a playfield of 32 columns: with one, the
+ *  players and their missiles have one color each, instead of one per row. */
+#define player_color(p, c) obj_color[p] = c
 /** Shows the ball, h units high. pf_mode() sets its width. */
 #define ball_draw(x, y, h) do { obj_x[4] = x; obj_y[4] = y; obj_h[2] = h - 1; } while (0)
 #define ball_hide() obj_y[4] = HIDE  /**< Takes the ball out of the screen. */
+
+/* ======================================================================== */
+/** @name Lanes
+ *  Seven things more at once: the screen is cut in seven lanes, from 0 at the
+ *  top to 6, and each one has a drawing of its own, of up to 10 rows and three
+ *  copies. Naming lane_draw() in the game chooses this picture: player 0,
+ *  missile 0 and the ball go anywhere, and the lanes take the place of player 1
+ *  and missile 1. */
+#ifdef CL_LANES
+/** Shows drawing `id` in lane n (0 to 6) at x. */
+#define lane_draw(n, id, x) do { lane_id[n] = id; lane_x[n] = x; } while (0)
+/** Copies and width in lane n: a SIZE_ value. Adding LANE_LEFT it looks to the
+ *  left. */
+#define lane_size_set(n, s) lane_size[n] = s
+/** Leaves lane n empty. */
+#define lane_hide(n) lane_id[n] = SPR_NOTHING
+#endif
+#define LANES       7  /**< how many there are */
+#define LANE_HEIGHT 12  /**< units of y from a lane to the next one */
+#define LANE_LEFT   8  /**< for lane_size_set(): looks to the left */
+/** y of the last row of the drawing in lane n. */
+#define lane_bottom(n) ((n) * 12 + 11)
+/** The lane at height y, 7 in the ground below them. */
+unsigned char lane_at(unsigned char y)
+{
+    unsigned char n;
+    n = 0;
+    while (y >= 12) { y = y - 12; n++; }
+    return n;
+}
 
 /* ======================================================================== */
 /** @name Collisions
@@ -127,6 +174,14 @@ void on_overscan();
 #define fire(p)         (cl_fire & (0x40 << p))
 /** The button was pressed in this frame. */
 #define fire_pressed(p) (cl_new & (0x40 << p))
+#ifdef CL_PADDLES
+/** Where paddle p (0 or 1, both in the left port) points: 0 at the left end
+ *  to 174 at the right end. Naming it in the game makes the picture read the
+ *  paddles; paddle(1) reads both. */
+#define paddle(p) paddle_pos[p]
+/** The button of paddle p is down. */
+#define paddle_fire(p) (!(*SWCHA & (0x80 >> p)))
+#endif
 #define switch_reset()  (!(*SWCHB & 1))  /**< GAME RESET is pressed. */
 #define switch_select() (!(*SWCHB & 2))  /**< GAME SELECT is pressed. */
 #define switch_bw()     (!(*SWCHB & 8))  /**< The TV TYPE switch is in B/W. */

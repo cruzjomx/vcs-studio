@@ -1,3 +1,4 @@
+; codesize: 1000
 ; classic_kernel.asm - the picture and the sound of VCS Studio Classic, for
 ; cartridges without an ARM: 4K, 8K (F8), 16K (F6) and 32K (F4), with or
 ; without Superchip.
@@ -19,6 +20,12 @@
 
 CL_PAIRS   = 88
 CL_ROWS    = 22
+CL_NLANES  = 7                  ; lanes of player 1, 12 pairs each
+        IFCONST CL_WIDE
+CL_PF_BYTES = CL_ROWS*4
+        ELSE
+CL_PF_BYTES = CL_ROWS*2
+        ENDIF
 
 ; Work area (cl_t, 27 bytes of zero page). The score uses the first 12 bytes
 ; from the end of a frame to the next picture; the rest is free for the calls.
@@ -46,6 +53,30 @@ cl_dbl     = cl_t+23
 cl_row     = cl_t+24
 cl_ys      = cl_t+25
 cl_n4      = cl_t+26            ; PF0 of the next row
+
+        IFCONST CL_LANES
+cl_lane    = cl_t+18            ; lane being drawn, 0 at the top
+cl_turns   = cl_t+20            ; turns of the loop that places its player
+CL_TURN_AT = $9E                ; from cl_idle_top to .turn
+        ENDIF
+
+        IFCONST CL_WIDE
+cl_gx0     = cl_t               ; drawings (the color is one for each player)
+cl_gx1     = cl_t+2
+cl_l1p     = cl_t+4             ; left PF1 and PF2: row n is at pointer + n
+cl_l2p     = cl_t+6
+cl_r1p     = cl_t+8             ; right PF1 and PF2: at pointer + n + 1
+cl_r2p     = cl_t+10
+; cl_pfcp                       ; as in the other kernels: n3, h0, h1, d0, d1,
+;                               ; dm0, dbl, row, ys, n4
+cl_l1      = cl_t+14            ; the row on the screen
+cl_l2      = cl_t+15
+cl_r1      = cl_t+22
+cl_r2      = cl_t+27
+cl_m1      = cl_t+28            ; right half of the next row
+cl_m2      = cl_t+29
+CL_LAST_AT = $1D8                ; from cl_idle_top to .last
+        ENDIF
 
 ; ----------------------------------------------------------------------------
 ; cl_sync - end of OVERSCAN, VSYNC and start of VBLANK. Reads the buttons.
@@ -157,6 +188,42 @@ cl_sprite SUBROUTINE
         ldx cl_ys
         rts
 
+        IFCONST CL_WIDE
+; ----------------------------------------------------------------------------
+; cl_wsprite - the same for the wide playfield: no table of colors
+cl_wsprite SUBROUTINE
+        stx cl_ys
+        lda obj_size,x
+        sta NUSIZ0,x
+        lda obj_flip,x
+        sta REFP0,x
+        ldy sprite_id,x
+        lda cl_spr_h,y
+        sta cl_h0,x
+        dec cl_h0,x
+        clc
+        adc obj_y,x
+        sta cl_d0,x
+        sec
+        sbc #CL_PAIRS
+        sta cl_n1
+        lda #0
+        sbc #0
+        sta cl_n2
+        txa
+        asl
+        tax
+        clc
+        lda cl_n1
+        adc cl_spr_gl,y
+        sta cl_gx0,x
+        lda cl_n2
+        adc cl_spr_gh,y
+        sta cl_gx0+1,x
+        ldx cl_ys
+        rts
+        ENDIF
+
 ; ----------------------------------------------------------------------------
 ; cl_draw - the picture, then the sound and the preparation of the next score.
 ; Called at the end of VBLANK; returns in OVERSCAN with the rest of it free.
@@ -176,6 +243,24 @@ cl_sprite SUBROUTINE
         ENDM
 
 ; CL_ENABLE: missile or ball {1}, 15 cycles. The carry becomes the enable bit.
+; CL_PADDLE: remembers the last pair in which paddle {1} was still charging, 8
+; cycles. A and X stay as they are.
+        MAC CL_PADDLE
+        IFCONST CL_PADDLES
+        bit INPT0+{1}           ; 3
+        bmi .pad{2}             ; 2 or 3
+        sty pad_y+{1}           ; 3
+.pad{2}
+        ENDIF
+        ENDM
+        IFCONST CL_PADDLES
+CL_PAD_EVEN = 0
+CL_PAD_ODD  = CL_PADDLES-1      ; two paddles take turns
+        ELSE
+CL_PAD_EVEN = 0
+CL_PAD_ODD  = 0
+        ENDIF
+
         MAC CL_ENABLE
         lda obj_h+{1}           ; 3
         dcp cl_dm0+{1}          ; 5
@@ -183,6 +268,37 @@ cl_sprite SUBROUTINE
         adc #0                  ; 2
         sta ENAM0+{1}           ; 3
         ENDM
+
+; For the lanes: the new row, 24 cycles; reading the next one, 24, and its color
+        IFCONST CL_LANES
+        MAC CL_ROW
+        lda cl_n4
+        sta PF0
+        lda cl_n3
+        sta COLUPF
+        lda cl_n1
+        sta PF1
+        lda cl_n2
+        sta PF2
+        ENDM
+        MAC CL_READROW
+        ldy cl_row
+        lda (cl_pf1p),y
+        sta cl_n1
+        lda (cl_pf2p),y
+        sta cl_n2
+        ENDM
+        MAC CL_READCOLOR
+        ldy cl_row
+        lda (cl_pfcp),y
+        sta cl_n3
+        lsr
+        lda #0
+        sbc #0
+        sta cl_n4
+        dec cl_row
+        ENDM
+        ENDIF
 
 cl_draw SUBROUTINE
         ldx #4                  ; ball and missiles: only the arena shows them
@@ -207,7 +323,15 @@ cl_idle_vb
 .wait   lda INTIM
         bmi .late
         bne .wait
-.late   ldx #0
+.late
+        IFCONST CL_PADDLES
+        lda #CL_PAIRS-1
+        sta pad_y
+        IF CL_PADDLES > 1
+        sta pad_y+1
+        ENDIF
+        ENDIF
+        ldx #0
         lda #CL_TOP_TIM
         sta WSYNC
         sta HMOVE               ; still dark: nobody sees its black comb
@@ -266,6 +390,392 @@ cl_idle_vb
         sta VDELP0
         sta VDELP1
 
+        IFCONST CL_LANES
+; ----------------------------------------------------------------------------
+; The arena in seven lanes of 12 pairs, and 4 pairs of ground. Player 1 is
+; placed again at the top of every lane, so there are seven of them, of up to
+; three copies each. Player 0, missile 0 and the ball go anywhere.
+;
+;   pair 0      the missile; what lane it is
+;   pair 1      RESP1; pointers to the drawing
+;   pairs 2-11  the drawing, 10 rows, the last one at the bottom
+;
+; HMOVE goes in every line: the black strip that it leaves on the left is then
+; the same everywhere. Missile 1 is not drawn: it follows player 1.
+; Longest line: 75 of 76 (second of pair 1).
+        ldx #0
+        ldy #0
+        jsr cl_sprite
+        jsr cl_pfptr
+        ldx #0
+        stx cl_lane
+        lda obj_x
+        jsr cl_place
+
+        jmp .top
+        IF ((. + CL_TURN_AT) & $FF) > $FC
+        ds 4                    ; the loop that counts turns stays in one page
+        ENDIF
+cl_idle_top
+.top    lda INTIM
+        bne .top
+        sta WSYNC
+        sta HMOVE
+        ldy #CL_ROWS
+        lda (cl_pf1p),y         ; first row
+        sta cl_n1
+        lda (cl_pf2p),y
+        sta cl_n2
+        lda (cl_pfcp),y
+        sta cl_n3
+        lsr
+        lda #0
+        sbc #0
+        sta cl_n4
+        dey
+        sty cl_row
+        ldy #CL_PAIRS-1
+        sty cl_ys
+        sta CXCLR
+        sta HMCLR
+        sta WSYNC
+        sta HMOVE
+        CL_NEXT 0,a
+
+.lane
+CL_K    SET 0
+        REPEAT 12
+CL_R    SET CL_K & 3
+        ; ---- first line
+        sta WSYNC
+        sta HMOVE               ; 3
+        sta GRP0                ; 6
+        stx COLUP0              ; 9
+        IF CL_R == 0
+        CL_ROW                  ; +24: a new row of playfield
+        ENDIF
+        IF CL_K == 0
+        dec cl_dm0              ; +20: this pair and the next one
+        CL_ENABLE 0
+        CL_PADDLE CL_PAD_EVEN,a
+        ENDIF
+        IF CL_K == 1
+        ldy cl_turns            ; 12
+        nop                     ; 14
+.turn   dey
+        bne .turn
+        sta RESP1               ; 16 + 5 * turns, 71 at most
+        ENDIF
+        IF CL_K == 2
+        dec cl_dbl              ; +10: the ball did not move in two pairs
+        dec cl_dbl
+        ENDIF
+        IF CL_K > 2
+        CL_ENABLE 2             ; +15
+        ENDIF
+        IF CL_R == 2
+        CL_READROW              ; +24
+        ENDIF
+        IF CL_R == 3
+        CL_READCOLOR            ; +24
+        ENDIF
+        IF CL_K > 1
+        ldy #11-CL_K            ; +17: player 1
+        lax (cl_col1),y
+        lda (cl_gfx1),y
+        ldy cl_ys
+        ENDIF
+        ; ---- second line
+        sta WSYNC
+        sta HMOVE               ; 3
+        IF CL_K == 0
+        lda #0
+        sta GRP1                ; 8
+        ldx cl_lane
+        ldy lane_x,x            ; 15
+        lda cl_postab,y         ; 19
+        sta HMP1
+        and #$0F
+        sta cl_turns            ; 27
+        lda lane_size,x         ; copies, and bit 3: looks to the left
+        sta NUSIZ1
+        sta REFP1               ; 37
+        ldy cl_ys
+        ENDIF
+        IF CL_K == 1
+        ldx cl_lane
+        ldy lane_id,x           ; 10
+        lda cl_spr_gl,y
+        sta cl_gfx1
+        lda cl_spr_gh,y
+        sta cl_gfx1+1
+        lda cl_spr_cl,y
+        sta cl_col1
+        lda cl_spr_ch,y
+        sta cl_col1+1           ; 38
+        sta HMCLR               ; 41
+        ldy cl_ys
+        ENDIF
+        IF CL_K > 1
+        sta GRP1                ; 6
+        stx COLUP1              ; 9
+        CL_ENABLE 0             ; 24
+        ENDIF
+        IF CL_K == 2
+        CL_ENABLE 2             ; 39
+        ENDIF
+        dey
+        sty cl_ys               ; +5
+        IF CL_K > 2 && CL_R != 1 && CL_K != 11
+        CL_PADDLE CL_PAD_EVEN,b ; +8
+        ENDIF
+        IF CL_K > 2 && CL_R == 1
+        CL_PADDLE CL_PAD_ODD,c
+        ENDIF
+        IF CL_K == 11
+        inc cl_lane             ; +12
+        lda cl_lane
+        cmp #CL_NLANES
+        beq .ground
+        ENDIF
+        CL_NEXT 0,c             ; +23
+CL_K    SET CL_K + 1
+        REPEND
+        jmp .lane
+
+.ground CL_NEXT 0,d
+CL_K    SET 0
+        REPEAT 4
+        sta WSYNC
+        sta HMOVE
+        sta GRP0
+        stx COLUP0
+        IF CL_K == 0
+        CL_ROW
+        ENDIF
+        CL_ENABLE 2
+        sta WSYNC
+        sta HMOVE
+        IF CL_K == 0
+        lda #0
+        sta GRP1
+        ENDIF
+        CL_ENABLE 0
+        dey
+        IF CL_K < 3
+        CL_PADDLE CL_PAD_ODD,d
+        CL_NEXT 0,e
+        ENDIF
+CL_K    SET CL_K + 1
+        REPEND
+        ENDIF                   ; CL_LANES
+
+        IFCONST CL_WIDE
+; ----------------------------------------------------------------------------
+; The arena with 32 columns of playfield, the right half different from the
+; left one. PF1 and PF2 are written twice in every line, the second time just
+; when the beam goes through the middle: PF2 has to change in cycle 48, not
+; before and not after. Everything up to there takes the same time always;
+; what does not (the next drawing) goes at the end.
+;
+; In every line: 15 cycles of left half, a gap of 27 for something else, 12 of
+; right half, 18 to prepare a player. The gaps of the 8 lines of a row:
+;   0  right half of the new row    4  reads the right half of the next one
+;   1  missile 0                    5  missile 0
+;   2  color of the next row        6  ball
+;   3  ball                         7  left half of the next row
+; So the shots are drawn every two pairs, each player has one color, and there
+; is no missile 1.
+
+; Right half, 12 cycles, and the drawing of player {1} for pair Y, up to 18
+        MAC CL_RIGHT
+        lda cl_r2               ; 45
+        sta PF2                 ; 48
+        lda cl_r1
+        sta PF1                 ; 54
+        lda cl_h0+{1}
+        dcp cl_d0+{1}
+        bcs .draw{2}
+        lda #0
+        jmp .done{2}
+.draw{2}
+        lda (cl_gx0+{1}*2),y
+.done{2}
+        sta WSYNC
+        ENDM
+
+; Left half after GRP{1}, 15 cycles
+        MAC CL_LEFT
+        sta GRP{1}              ; 3
+        lda cl_l1
+        sta PF1                 ; 9
+        lda cl_l2
+        sta PF2                 ; 15
+        ENDM
+
+        ldx #0
+        jsr cl_wsprite
+        ldx #1
+        jsr cl_wsprite
+        jsr cl_pfptr
+        ldx #0
+        lda obj_x
+        jsr cl_place
+        inx
+        lda obj_x+1
+        jsr cl_place
+
+        jmp .top
+        IF ((. + CL_LAST_AT) & $FF) < $5C
+        ds $5C-((. + CL_LAST_AT) & $FF) ; the branch to .last stays in its page
+        ENDIF
+cl_idle_top
+.top    lda INTIM
+        bne .top
+        sta WSYNC
+        sta HMOVE
+        ldy #CL_ROWS-1          ; first row
+        lda (cl_l1p),y
+        sta cl_l1
+        lda (cl_l2p),y
+        sta cl_l2
+        iny
+        lda (cl_r1p),y
+        sta cl_m1
+        lda (cl_r2p),y
+        sta cl_m2
+        lda (cl_pfcp),y
+        sta cl_n3
+        dey
+        sty cl_row
+        ldy #CL_PAIRS-1
+        sty cl_ys
+        lsr
+        lda #0                  ; 73 at most
+        sta WSYNC
+        sbc #0
+        sta cl_n4
+        sta HMCLR
+        sta CXCLR
+        lda obj_color
+        sta COLUP0
+        lda obj_color+1
+        sta COLUP1
+        lda cl_h0
+        dcp cl_d0
+        bcs .first
+        lda #0
+        jmp .firstd
+.first  lda (cl_gx0),y
+.firstd sta WSYNC
+
+.row    jmp .row0               ; 3  the first time it takes the same as the rest
+.row0   sta GRP0                ; 6
+        lda cl_n3
+        sta COLUPF              ; 12
+        lda cl_n4
+        sta PF0                 ; 18
+        lda cl_l1
+        sta PF1                 ; 24
+        lda cl_l2
+        sta PF2                 ; 30
+        lda cl_m1
+        sta cl_r1
+        lda cl_m2
+        sta cl_r2               ; 42
+        CL_RIGHT 1,a
+
+        CL_LEFT 1
+        dec cl_dm0
+        CL_ENABLE 0
+        dey
+        sty cl_ys
+        nop                     ; 42
+        CL_RIGHT 0,b
+
+        CL_LEFT 0
+        ldy cl_row
+        lda (cl_pfcp),y
+        sta cl_n3
+        lsr
+        lda #0
+        sbc #0                  ; bit 0 of the color = no margin
+        sta cl_n4
+        ldy cl_ys               ; 38
+        nop
+        nop                     ; 42
+        CL_RIGHT 1,c
+
+        CL_LEFT 1
+        dec cl_dbl
+        CL_ENABLE 2
+        dey
+        sty cl_ys
+        nop
+        CL_RIGHT 0,d
+
+        CL_LEFT 0
+        ldy cl_row
+        lda (cl_r1p),y
+        sta cl_m1
+        lda (cl_r2p),y
+        sta cl_m2
+        dec cl_row
+        ldy cl_ys               ; 42
+        CL_RIGHT 1,e
+
+        CL_LEFT 1
+        dec cl_dm0
+        CL_ENABLE 0
+        dey
+        sty cl_ys
+        nop
+        CL_RIGHT 0,f
+
+        CL_LEFT 0
+        dec cl_dbl
+        CL_ENABLE 2             ; 35
+        lda cl_row              ; 38
+        bmi .last               ; 40
+        nop                     ; 42
+        CL_RIGHT 1,g
+
+        CL_LEFT 1
+        ldy cl_row
+        lda (cl_l1p),y
+        sta cl_l1
+        lda (cl_l2p),y
+        sta cl_l2
+        ldy cl_ys
+        dey
+        sty cl_ys               ; 42
+        CL_RIGHT 0,h
+        jmp .row0               ; 3
+
+.last                           ; 41
+        lda.w cl_r2             ; an absolute address, one cycle more: 45
+        sta PF2                 ; 48
+        lda cl_r1
+        sta PF1
+        lda cl_h1
+        dcp cl_d1
+        bcs .drawi
+        lda #0
+        jmp .donei
+.drawi  lda (cl_gx1),y
+.donei  sta WSYNC
+        CL_LEFT 1
+        ldx #5                  ; 17
+.pause2 dex
+        bne .pause2             ; 41
+        lda.w cl_r2             ; 45
+        sta PF2                 ; 48
+        lda cl_r1
+        sta PF1
+        ENDIF                   ; CL_WIDE
+
+        IFNCONST CL_LANES
+        IFNCONST CL_WIDE
         ldx #0                  ; the two players
         ldy #0
         jsr cl_sprite
@@ -345,6 +855,9 @@ CL_K    SET 0
         sbc #0
         sta cl_n4
         ENDIF
+        IF CL_K == 3
+        CL_PADDLE CL_PAD_ODD,a
+        ENDIF
         CL_NEXT 1,b             ; +23
         ; ---- second line: player 1 and the missiles
         sta WSYNC
@@ -353,6 +866,12 @@ CL_K    SET 0
         CL_ENABLE 0             ; 21
         CL_ENABLE 1             ; 36
         dey                     ; 38
+        IF CL_K == 0 || CL_K == 2
+        CL_PADDLE CL_PAD_EVEN,b ; +8
+        ENDIF
+        IF CL_K == 1
+        CL_PADDLE CL_PAD_ODD,c
+        ENDIF
         IF CL_K == 3
         dec cl_row              ; 43
         bmi .end                ; 45
@@ -362,8 +881,15 @@ CL_K    SET CL_K + 1
         REPEND
         jmp .arena              ; 71, WSYNC ends at 74
 
+        ENDIF
+        ENDIF
+
 .end    lda #0
+        IFCONST CL_PADDLES
+        ldx #$82                ; bit 7 discharges the paddles until the next picture
+        ELSE
         ldx #2
+        ENDIF
         sta WSYNC
         stx VBLANK
         sta PF0
@@ -376,6 +902,16 @@ CL_K    SET CL_K + 1
         sta ENABL
         lda #CL_OVERSCAN_TIM
         sta TIM64T
+        IFCONST CL_PADDLES
+        ldx #CL_PADDLES-1       ; half of the old value and half of the new one
+.pad    lda paddle_pos,x        ; (two pixels per pair): the hand shakes less
+        lsr
+        clc
+        adc pad_y,x
+        sta paddle_pos,x
+        dex
+        bpl .pad
+        ENDIF
         jsr cl_sound
         jsr cl_digits
         lda #CL_SCORE_X         ; the players draw the next score
@@ -420,6 +956,22 @@ cl_pfptr SUBROUTINE
         lda #<(pf_ram+$80)    ; the copy in the Superchip
         ldy #>(pf_ram+$80)
 .rom
+        ENDIF
+        IFCONST CL_WIDE         ; the four tables are in the same page
+        sty cl_l1p+1
+        sty cl_l2p+1
+        sty cl_r1p+1
+        sty cl_r2p+1
+        clc
+        adc #1
+        sta cl_l1p
+        adc #CL_ROWS
+        sta cl_l2p
+        adc #CL_ROWS-1
+        sta cl_r1p
+        adc #CL_ROWS
+        sta cl_r2p
+        rts
         ENDIF
         sta cl_pf1p
         sty cl_pf1p+1
@@ -523,10 +1075,18 @@ cl_digits SUBROUTINE
 ; Returns Y = row from the bottom, X = 0 PF1 or CL_ROWS PF2, A = bit; carry
 ; set if it is outside of the 32 middle columns.
 cl_pfpix SUBROUTINE
+        IFCONST CL_WIDE
+        ldx #0
+        stx cl_n2
+        ENDIF
         cmp #80
         bcc .left
         eor #$FF                ; the right half is the mirror of the left one
         adc #159                ; (carry set: 159 - x)
+        IFCONST CL_WIDE
+        ldx #CL_ROWS*2          ; or a table of its own
+        stx cl_n2
+        ENDIF
 .left   sec
         sbc #16
         bcc .out
@@ -550,6 +1110,12 @@ cl_pfpix SUBROUTINE
         eor #$0F                ; PF2 is drawn from bit 0 to bit 7
 .pf1    stx cl_cnt
         tax
+        IFCONST CL_WIDE
+        lda cl_cnt
+        clc
+        adc cl_n2
+        sta cl_cnt
+        ENDIF
         lda cl_bits,x
         ldx cl_cnt
         clc
@@ -633,7 +1199,7 @@ cl_pfcopy SUBROUTINE
         sta pf_ram+1,x
         iny
         inx
-        cpx #CL_ROWS*2
+        cpx #CL_PF_BYTES
         bne .copy
         rts
 
